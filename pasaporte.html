@@ -1090,6 +1090,8 @@ section.exclusive { background: var(--dark); }
 </a>
 
   <script>
+  // Escala SCA: 80-84,99 Muy bueno · 85-89,99 Excelente · 90-100 Excepcional
+  function categoriaSCA(p) { return p >= 90 ? "Excepcional" : p >= 85 ? "Excelente" : p >= 80 ? "Muy bueno" : ""; }
   function toggleMenu() {
     const menu = document.getElementById("mobile-menu");
     if (menu) {
@@ -1145,6 +1147,8 @@ section.exclusive { background: var(--dark); }
       const primeraFrase = (perfil.match(/^.*?[.!?](\s|$)/) || [perfil])[0].trim();
 
       document.getElementById("uc-puntaje").textContent = Number(lote.puntaje).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+      const catUC = categoriaSCA(Number(lote.puntaje));
+      document.querySelector("#ultima-cata .ultima-cata-sca").textContent = catUC ? `puntos SCA · ${catUC}` : "puntos SCA";
       document.getElementById("uc-fecha").textContent = lote.fechaCata;
       document.getElementById("uc-titulo").textContent = `Lote ${lote.codigo}${lote.proceso ? " · " + lote.proceso : ""}`;
       document.getElementById("uc-perfil").textContent = primeraFrase;
@@ -1304,7 +1308,8 @@ section.exclusive { background: var(--dark); }
       const tueste = String(lote.tueste || "").replace(/-/g, " ");
       poner("tr-tueste", tueste && `Tueste ${tueste}${lote.fechaTueste ? " · " + lote.fechaTueste : ""}`);
       if (Number(lote.puntaje) > 0) {
-        poner("tr-cata", `${Number(lote.puntaje).toLocaleString("es-ES", { maximumFractionDigits: 2 })} puntos SCA`);
+        const catTR = categoriaSCA(Number(lote.puntaje));
+        poner("tr-cata", `${Number(lote.puntaje).toLocaleString("es-ES", { maximumFractionDigits: 2 })} puntos SCA${catTR ? " · Café de especialidad " + catTR.toLowerCase() : ""}`);
       }
     }
   }

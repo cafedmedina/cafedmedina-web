@@ -267,7 +267,10 @@
       añadirDato(datos, "Tueste", TUESTES[lote.tueste] || lote.tueste);
       añadirDato(datos, "Fecha de cata", lote.fechaCata);
       if (Number(lote.puntaje) > 0) {
-        añadirDato(datos, "Puntaje SCA", Number(lote.puntaje).toLocaleString("es-ES", { maximumFractionDigits: 2 }));
+        // Escala SCA: 80-84,99 Muy bueno · 85-89,99 Excelente · 90-100 Excepcional
+        const pSCA = Number(lote.puntaje);
+        const catSCA = pSCA >= 90 ? "Excepcional" : pSCA >= 85 ? "Excelente" : pSCA >= 80 ? "Muy bueno" : "";
+        añadirDato(datos, "Puntaje SCA", pSCA.toLocaleString("es-ES", { maximumFractionDigits: 2 }) + (catSCA ? ` · Café de especialidad ${catSCA.toLowerCase()}` : ""));
       }
 
       const perfil = String(lote.perfil || "").trim();

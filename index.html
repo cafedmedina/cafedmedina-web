@@ -1318,6 +1318,7 @@
         <div class="nl-puntos">
           <strong id="nl-puntaje">0,00</strong>
           <span>PUNTOS SCA</span>
+          <span id="nl-categoria"></span>
         </div>
         <div class="nl-texto">
           <div class="nl-eyebrow" id="nl-eyebrow">Nuevo lote</div>
@@ -1338,6 +1339,8 @@
             .sort((a, b) => aFecha(b.fechaCata) - aFecha(a.fechaCata))[0];
           if (!lote) return;
           const puntos = Number(lote.puntaje);
+          // Escala SCA: 80-84,99 Muy bueno · 85-89,99 Excelente · 90-100 Excepcional
+          document.getElementById("nl-categoria").textContent = puntos >= 90 ? "Excepcional" : puntos >= 85 ? "Excelente" : puntos >= 80 ? "Muy bueno" : "";
           document.getElementById("nl-eyebrow").textContent = `Nuevo lote · ${lote.codigo}`;
           document.getElementById("nl-proceso").textContent = lote.proceso ? `: ${lote.proceso.toLowerCase()}` : "";
           document.getElementById("nl-fecha").textContent = lote.fechaCata;

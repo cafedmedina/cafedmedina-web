@@ -1595,8 +1595,11 @@
       document.getElementById("info-cosecha").textContent = lote.cosecha || "—";
       document.getElementById("fecha-tueste").textContent = lote.fechaTueste || "—";
       document.getElementById("fecha-cata").textContent = lote.fechaCata || "—";
+      // Escala SCA: 80-84,99 Muy bueno · 85-89,99 Excelente · 90-100 Excepcional
+      const pSCA = Number(lote.puntaje);
+      const catSCA = pSCA >= 90 ? "Excepcional" : pSCA >= 85 ? "Excelente" : pSCA >= 80 ? "Muy bueno" : "";
       document.getElementById("puntaje").textContent = lote.puntaje
-        ? Number(lote.puntaje).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        ? pSCA.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (catSCA ? ` · Café de especialidad ${catSCA.toLowerCase()}` : "")
         : "—";
       document.getElementById("perfil").textContent = lote.perfil || "—";
 
