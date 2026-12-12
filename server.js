@@ -240,7 +240,8 @@ app.put("/api/catalogo", requiereAdmin, async (req, res) => {
       }
 
       // Finca y variedad de ESTE lote (cada lote es distinto: no se generaliza). Opcionales, texto corto.
-      for (const campo of ["finca", "variedad", "altitud"]) {
+      // lugarTueste / lugarEmpaque: dónde se tuesta y se empaca este lote (vacío = texto general en el Pasaporte)
+      for (const campo of ["finca", "variedad", "altitud", "lugarTueste", "lugarEmpaque"]) {
         lote[campo] = String(lote[campo] || "").trim().replace(/\s+/g, " ").slice(0, 120);   // varias: separadas por comas
       }
 

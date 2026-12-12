@@ -1621,7 +1621,7 @@
 
       info.hidden = !tueste;
       info.innerHTML = tueste
-        ? `<strong>Tueste ${tueste.nombre.toLowerCase()} · tostado en origen:</strong> ${tueste.texto}`
+        ? `<strong>Tueste ${tueste.nombre.toLowerCase()}${lote.lugarTueste ? " · tostado en " + String(lote.lugarTueste).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])) : ""}:</strong> ${tueste.texto}`
         : "";
     }
 

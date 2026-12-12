@@ -1014,7 +1014,7 @@ section.exclusive { background: var(--dark); }
                     <span class="trace-num">6</span>
                     <svg class="trace-icon" viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="24" rx="10" ry="15" transform="rotate(30 24 24)"/><path d="M19 13c6 6 4 16 10 22"/></svg>
                     <h3>Tueste</h3>
-                    <p>Tostado en Colombia con un perfil pensado para cada lote, para sacar lo mejor de su origen.</p>
+                    <p id="tr-tueste-texto">Tostado con un perfil pensado para cada lote, para sacar lo mejor de su origen.</p>
                     <span class="trace-dato" id="tr-tueste">Perfil propio por lote</span>
                 </li>
                 <li class="trace-step">
@@ -1028,8 +1028,8 @@ section.exclusive { background: var(--dark); }
                     <span class="trace-num">8</span>
                     <svg class="trace-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M13 12h22l3 30H10z"/><path d="M13 12l2-6h18l2 6"/><circle cx="24" cy="26" r="5"/></svg>
                     <h3>Empaque</h3>
-                    <p>Empacado en origen por la Asociación de productores Cuchilla del San Juan, en Belén de Umbría.</p>
-                    <span class="trace-dato">Hecho en Colombia</span>
+                    <p id="tr-empaque-texto">Empacado en bolsa con válvula desgasificadora y cierre zip, para conservar todo su aroma.</p>
+                    <span class="trace-dato">Café de Colombia</span>
                 </li>
             </ol>
             <div class="trace-cta">
@@ -1239,7 +1239,7 @@ section.exclusive { background: var(--dark); }
 
   // ---- Del cultivo al empaque: datos reales del lote en venta (el más reciente catado) ----
   // Textos generales de cada paso (se recuperan al cambiar a un lote al que le falte algún dato)
-  const RECORRIDO_IDS = ["tr-semilla-texto", "tr-variedad", "tr-cultivo-texto", "tr-altitud", "tr-cosecha", "tr-proceso", "tr-tueste", "tr-cata"];
+  const RECORRIDO_IDS = ["tr-semilla-texto", "tr-variedad", "tr-cultivo-texto", "tr-altitud", "tr-cosecha", "tr-proceso", "tr-tueste", "tr-tueste-texto", "tr-cata", "tr-empaque-texto"];
   const RECORRIDO_GENERAL = {};
   RECORRIDO_IDS.forEach(id => { RECORRIDO_GENERAL[id] = document.getElementById(id).textContent; });
   let lotesRecorrido = {};
@@ -1307,6 +1307,9 @@ section.exclusive { background: var(--dark); }
       poner("tr-proceso", lote.proceso);
       const tueste = String(lote.tueste || "").replace(/-/g, " ");
       poner("tr-tueste", tueste && `Tueste ${tueste}${lote.fechaTueste ? " · " + lote.fechaTueste : ""}`);
+      // Dónde se tuesta y se empaca: lo decide la dueña en el admin, lote a lote (vacío = texto general)
+      poner("tr-tueste-texto", lote.lugarTueste && `Tostado en ${lote.lugarTueste}, con un perfil pensado para este lote.`);
+      poner("tr-empaque-texto", lote.lugarEmpaque && `Empacado en ${lote.lugarEmpaque}, en bolsa con válvula desgasificadora y cierre zip, para conservar todo su aroma.`);
       if (Number(lote.puntaje) > 0) {
         const catTR = categoriaSCA(Number(lote.puntaje));
         poner("tr-cata", `${Number(lote.puntaje).toLocaleString("es-ES", { maximumFractionDigits: 2 })} puntos SCA${catTR ? " · Café de especialidad " + catTR.toLowerCase() : ""}`);

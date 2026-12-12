@@ -933,6 +933,8 @@
         fechaCata: "",
         puntaje: "",
         tueste: "",
+        lugarTueste: "",
+        lugarEmpaque: "",
         perfil: "",
         estado: "activo",
         codigoAcceso: generarCodigoAcceso(),
@@ -1025,13 +1027,23 @@
               </div>
 
               <div class="field">
-                <label>Tueste (viene tostado de origen)</label>
+                <label>Tueste (grado)</label>
                 <select data-field="tueste">
                   <option value="" ${!lote.tueste ? "selected" : ""}>— Sin indicar —</option>
                   ${Object.keys(TUESTES).map(clave => `
                     <option value="${clave}" ${lote.tueste === clave ? "selected" : ""}>${TUESTES[clave]}</option>
                   `).join("")}
                 </select>
+              </div>
+
+              <div class="field">
+                <label>Dónde se tuesta este lote (vacío = no se indica)</label>
+                <input data-field="lugarTueste" type="text" maxlength="120" value="${String(lote.lugarTueste || "").replace(/"/g, "&quot;")}" placeholder="Pereira, Colombia">
+              </div>
+
+              <div class="field">
+                <label>Dónde se empaca este lote (vacío = no se indica)</label>
+                <input data-field="lugarEmpaque" type="text" maxlength="120" value="${String(lote.lugarEmpaque || "").replace(/"/g, "&quot;")}" placeholder="Madrid, España">
               </div>
 
               <div class="field">
@@ -1106,6 +1118,8 @@
           fechaCata: card.querySelector('[data-field="fechaCata"]').value.trim(),
           puntaje: Math.round((Number(card.querySelector('[data-field="puntaje"]').value) || 0) * 100) / 100,
           tueste: card.querySelector('[data-field="tueste"]').value,
+          lugarTueste: card.querySelector('[data-field="lugarTueste"]').value.trim(),
+          lugarEmpaque: card.querySelector('[data-field="lugarEmpaque"]').value.trim(),
           perfil: card.querySelector('[data-field="perfil"]').value.trim(),
           estado: card.querySelector('[data-field="estado"]').value,
           codigoAcceso: card.querySelector('[data-field="codigoAcceso"]').value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
