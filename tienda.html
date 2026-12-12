@@ -8,7 +8,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@600;700;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
 
   <style>
     :root {
@@ -204,14 +204,79 @@
       text-align: center;
     }
 
-    .product-image img {
-      width: auto;
-      max-width: 270px;
-      max-height: 430px;
-      object-fit: contain;
+    /* Foto ambiente que gira al pasar el ratón (o al tocar en móvil) y muestra la bolsa en grande sobre blanco */
+    .product-image .foto-giro {
+      width: 270px;
+      max-width: 100%;
+      aspect-ratio: 4 / 5;
       margin: 0 auto 12px;
+      perspective: 1500px;
+      cursor: pointer;
+    }
+
+    .foto-giro-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transition: transform .7s ease;
+      transform-style: preserve-3d;
+    }
+
+    .foto-giro:hover .foto-giro-inner,
+    .foto-giro.girada .foto-giro-inner {
+      transform: rotateY(180deg);
+    }
+
+    .foto-giro-cara {
+      position: absolute;
+      inset: 0;
       border-radius: 22px;
+      overflow: hidden;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
       box-shadow: 0 22px 48px rgba(0,0,0,.22);
+    }
+
+    .foto-giro-cara img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .foto-giro-frente img {
+      object-fit: cover;
+    }
+
+    .foto-giro-dorso {
+      transform: rotateY(180deg);
+      background: #fff;
+    }
+
+    .foto-giro-dorso img {
+      object-fit: cover;
+    }
+
+    /* Datos del lote escritos sobre el recuadro de la bolsa (como la etiqueta térmica real).
+       Se dibuja en un recuadro de 660x200 y JS lo coloca en perspectiva sobre la foto (data-quad, en %). */
+    .etiqueta-lote {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 660px;
+      height: 200px;
+      transform-origin: 0 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .etiqueta-lote.colocada {
+      visibility: visible;
+    }
+
+    .etiqueta-lote canvas {
+      display: block;
+      width: 660px;
+      height: 200px;
     }
 
     .product-right,
@@ -839,9 +904,8 @@
         max-width: 100%;
       }
 
-      .product-image img {
-        max-width: 230px;
-        max-height: 300px;
+      .product-image .foto-giro {
+        width: 240px;
         margin: 0 auto 14px;
       }
 
@@ -1295,7 +1359,18 @@
 
       <div class="product-left">
         <div class="product-image">
-          <img src="img/empaque-ambiente.jpg" alt="Bolsa de café AURINEGRA 250 g en un ambiente cafetero">
+          <div class="foto-giro" onclick="this.classList.toggle('girada')">
+            <div class="foto-giro-inner">
+              <div class="foto-giro-cara foto-giro-frente">
+                <img src="img/empaque-ambiente-lote.jpg" alt="Bolsa de café AURINEGRA 250 g en un ambiente cafetero">
+                <div class="etiqueta-lote" aria-hidden="true" data-quad="35.356,65.029 49.911,63.859 49.911,67.404 35.276,68.652"><canvas width="1320" height="400"></canvas></div>
+              </div>
+              <div class="foto-giro-cara foto-giro-dorso">
+                <img src="img/empaque-fondo-blanco-lote.jpg" alt="Bolsa de café AURINEGRA 250 g">
+                <div class="etiqueta-lote" aria-hidden="true" data-quad="53.98,73.03 85.24,70.49 85.24,77.89 53.98,80.67"><canvas width="1320" height="400"></canvas></div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="static-info">
@@ -1581,6 +1656,9 @@
       const primeroVendible = PESOS_ORDEN.find(p => vendible(lote, p));
       if (primeroVendible) peso.value = primeroVendible;
 
+      // El recuadro de la bolsa en las fotos enseña los datos de este lote
+      actualizarEtiquetaFoto(lote);
+
       // Sin lote (proceso anunciado pero aún sin café): fuera los datos de lote y cata.
       document.querySelector(".lote-box").hidden = !lote;
       document.querySelector(".cata-box").hidden = !lote;
@@ -1612,6 +1690,167 @@
 
       actualizarTuesteInfo();
       actualizarPrecioYStock();
+    }
+
+    // ---- Recuadro de la bolsa en las fotos: muestra los datos del lote elegido ----
+    // Homografía del rectángulo 660x200 al cuadrilátero del recuadro en la foto.
+    function homografia(w, h, p) {
+      const src = [[0, 0], [w, 0], [w, h], [0, h]];
+      const A = [], b = [];
+      for (let i = 0; i < 4; i++) {
+        const [x, y] = src[i], [u, v] = p[i];
+        A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+        A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+      }
+      for (let c = 0; c < 8; c++) {
+        let m = c;
+        for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[m][c])) m = r;
+        [A[c], A[m]] = [A[m], A[c]]; [b[c], b[m]] = [b[m], b[c]];
+        for (let r = 0; r < 8; r++) {
+          if (r === c) continue;
+          const f = A[r][c] / A[c][c];
+          for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k];
+          b[r] -= f * b[c];
+        }
+      }
+      const s = b.map((v, i) => v / A[i][i]); // a b c d e f g h
+      return `matrix3d(${s[0]},${s[3]},0,${s[6]},${s[1]},${s[4]},0,${s[7]},0,0,1,0,${s[2]},${s[5]},0,1)`;
+    }
+
+    function colocarEtiquetasFoto() {
+      document.querySelectorAll(".etiqueta-lote").forEach(el => {
+        const cara = el.parentElement;
+        const W = cara.clientWidth, H = cara.clientHeight;
+        if (!W || !H) return;
+        const p = el.dataset.quad.trim().split(/\s+/).map(par => {
+          const [x, y] = par.split(",").map(Number);
+          return [x / 100 * W, y / 100 * H];
+        });
+        el.style.transform = homografia(660, 200, p);
+        el.classList.add("colocada");
+        // Lienzo a la resolución con que se ve en pantalla (x2): el texto pequeño sale suave, no pixelado
+        const canvas = el.querySelector("canvas");
+        if (canvas) {
+          const ancho = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]);
+          const w = Math.max(96, Math.min(1320, Math.round(ancho * (window.devicePixelRatio || 1) * 2)));
+          if (canvas.width !== w) {
+            canvas.width = w;
+            canvas.height = Math.round(w * 200 / 660);
+          }
+        }
+      });
+      if (typeof actualizarEtiquetaFoto === "function") actualizarEtiquetaFoto(loteSeleccionado());
+    }
+
+    // Dibuja la etiqueta en un lienzo de 660x200 (a doble resolución). El navegador lo reduce
+    // suavizado al tamaño del recuadro en la foto, así el texto no sale pixelado.
+    // Medidas sacadas del recuadro real de la bolsa (columnas VARIEDAD / PROCESO / TUESTE / PUNTOS SCA).
+    const FUENTE_ETIQUETA = "'Source Sans 3', 'Lato', sans-serif";
+
+    function letraQueCabe(ctx, texto, peso, base, minimo, ancho) {
+      let t = base;
+      ctx.font = `${peso} ${t}px ${FUENTE_ETIQUETA}`;
+      while (ctx.measureText(texto).width > ancho && t > minimo) {
+        t -= 0.5;
+        ctx.font = `${peso} ${t}px ${FUENTE_ETIQUETA}`;
+      }
+      return t;
+    }
+
+    // Valor de una columna: si no cabe en una línea, lo parte en dos (p. ej. «Lavado doble fermentación»)
+    function dibujarValor(ctx, texto, x, ancho, permitirDos) {
+      if (!texto) return;
+      const t = letraQueCabe(ctx, texto, 600, 30, 24, ancho);
+      if (ctx.measureText(texto).width <= ancho || !permitirDos) {
+        ctx.fillText(texto, x, 108.4, ancho);
+        return;
+      }
+      const palabras = texto.split(" ");
+      let mejor = null;
+      for (let f = 23; f >= 15 && !mejor; f -= 0.5) {
+        ctx.font = `600 ${f}px ${FUENTE_ETIQUETA}`;
+        for (let i = 1; i < palabras.length; i++) {
+          const l1 = palabras.slice(0, i).join(" "), l2 = palabras.slice(i).join(" ");
+          if (ctx.measureText(l1).width <= ancho && ctx.measureText(l2).width <= ancho) { mejor = [l1, l2, f]; break; }
+        }
+      }
+      if (!mejor) { ctx.font = `600 ${t}px ${FUENTE_ETIQUETA}`; ctx.fillText(texto, x, 108.4, ancho); return; }
+      ctx.font = `600 ${mejor[2]}px ${FUENTE_ETIQUETA}`;
+      ctx.fillText(mejor[0], x, 92);
+      ctx.fillText(mejor[1], x, 92 + mejor[2]);
+    }
+
+    function dibujarEtiqueta(canvas, d) {
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(canvas.width / 660, 0, 0, canvas.height / 200, 0, 0);
+      ctx.clearRect(0, 0, 660, 200);
+      ctx.fillStyle = "rgba(22, 19, 17, .9)";
+      ctx.textBaseline = "alphabetic";
+      ctx.textAlign = "left";
+
+      if (!d) {
+        letraQueCabe(ctx, "Próximo lote · Mistrató", 600, 26, 16, 462);
+        ctx.fillText("Próximo lote · Mistrató", 26, 125);
+        return;
+      }
+      dibujarValor(ctx, d.variedad, 26, 152, false);
+      dibujarValor(ctx, d.proceso, 184, 144, true);
+      dibujarValor(ctx, d.tueste, 334, 154, false);
+
+      if (d.notas) {
+        letraQueCabe(ctx, d.notas, 400, 19, 14, 462);
+        let txt = d.notas;
+        while (ctx.measureText(txt).width > 462 && txt.length > 4) txt = txt.slice(0, -2).trimEnd() + "…";
+        ctx.fillText(txt, 26, 157.4);
+      }
+
+      if (d.puntos) {
+        ctx.font = `400 100px ${FUENTE_ETIQUETA}`;
+        const num = String(d.puntos);
+        const anchoNum = ctx.measureText(num).width - 2 * (num.length - 1);
+        ctx.font = `400 40px ${FUENTE_ETIQUETA}`;
+        const anchoMas = ctx.measureText("+").width;
+        const x0 = 565 - (anchoNum + 2 + anchoMas) / 2;
+        ctx.font = `400 100px ${FUENTE_ETIQUETA}`;
+        let x = x0;
+        for (const c of num) { ctx.fillText(c, x, 145); x += ctx.measureText(c).width - 2; }
+        ctx.font = `400 40px ${FUENTE_ETIQUETA}`;
+        ctx.fillText("+", x + 4, 101);
+      }
+    }
+
+    function actualizarEtiquetaFoto(lote) {
+      const mayus = txt => String(txt || "").replace(/-/g, " ").replace(/\s+/g, " ").trim()
+        .replace(/(^|\s)(\p{L})/gu, (m, esp, letra) => esp + letra.toUpperCase());
+      let datos = null;
+      if (lote) {
+        // Textos cortos del panel (Etiqueta bolsa · proceso / notas). Si están vacíos:
+        // proceso = su primera palabra («Lavado doble fermentación» → «Lavado»), notas = primera frase del perfil.
+        const perfil = String(lote.perfil || "").trim();
+        let notas = String(lote.etiquetaNotas || "").trim() || (perfil.match(/^.*?[.!?](\s|$)/) || [perfil])[0].trim();
+        notas = notas.replace(/^notas\s*:?\s*/i, "");
+        if (notas) notas = "Notas: " + notas;
+        const proceso = String(lote.etiquetaProceso || "").trim() || String(lote.proceso || "").trim().split(/\s+/)[0];
+        datos = {
+          variedad: mayus(lote.variedad),
+          proceso,
+          tueste: tuestes[lote.tueste] ? mayus(tuestes[lote.tueste].nombre) : "",
+          notas,
+          puntos: Number(lote.puntaje) > 0 ? Math.floor(Number(lote.puntaje)) : 0
+        };
+      }
+      document.querySelectorAll(".etiqueta-lote canvas").forEach(c => dibujarEtiqueta(c, datos));
+    }
+
+    window.addEventListener("resize", colocarEtiquetasFoto);
+    colocarEtiquetasFoto();
+    actualizarEtiquetaFoto(null);
+    // Cuando termine de cargar la letra Source Sans 3, se vuelve a dibujar con ella
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load(`400 30px 'Source Sans 3'`),
+        document.fonts.load(`600 30px 'Source Sans 3'`)
+      ]).then(() => actualizarEtiquetaFoto(loteSeleccionado())).catch(() => {});
     }
 
     function actualizarTuesteInfo() {

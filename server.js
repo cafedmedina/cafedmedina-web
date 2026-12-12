@@ -244,6 +244,9 @@ app.put("/api/catalogo", requiereAdmin, async (req, res) => {
       for (const campo of ["finca", "variedad", "altitud", "lugarTueste", "lugarEmpaque"]) {
         lote[campo] = String(lote[campo] || "").trim().replace(/\s+/g, " ").slice(0, 120);   // varias: separadas por comas
       }
+      // Textos cortos del recuadro de la bolsa en las fotos de la tienda (los escribe ella en el panel)
+      lote.etiquetaProceso = String(lote.etiquetaProceso || "").trim().replace(/\s+/g, " ").slice(0, 18);
+      lote.etiquetaNotas = String(lote.etiquetaNotas || "").trim().replace(/\s+/g, " ").slice(0, 60);
 
       lote.codigo = codigo;
     }

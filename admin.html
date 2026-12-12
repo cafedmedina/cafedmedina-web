@@ -935,6 +935,8 @@
         tueste: "",
         lugarTueste: "",
         lugarEmpaque: "",
+        etiquetaProceso: "",
+        etiquetaNotas: "",
         perfil: "",
         estado: "activo",
         codigoAcceso: generarCodigoAcceso(),
@@ -1047,6 +1049,16 @@
               </div>
 
               <div class="field">
+                <label>Etiqueta bolsa · proceso (texto corto que sale en la foto de la tienda)</label>
+                <input data-field="etiquetaProceso" type="text" maxlength="18" value="${String(lote.etiquetaProceso || "").replace(/"/g, "&quot;")}" placeholder="Lavado">
+              </div>
+
+              <div class="field">
+                <label>Etiqueta bolsa · notas (resumen corto, sin «Notas:»)</label>
+                <input data-field="etiquetaNotas" type="text" maxlength="60" value="${String(lote.etiquetaNotas || "").replace(/"/g, "&quot;")}" placeholder="Fresa, mora, cacao y vainilla.">
+              </div>
+
+              <div class="field">
                 <label>Estado</label>
                 <select data-field="estado">
                   ${ESTADOS.map(estado => `
@@ -1120,6 +1132,8 @@
           tueste: card.querySelector('[data-field="tueste"]').value,
           lugarTueste: card.querySelector('[data-field="lugarTueste"]').value.trim(),
           lugarEmpaque: card.querySelector('[data-field="lugarEmpaque"]').value.trim(),
+          etiquetaProceso: card.querySelector('[data-field="etiquetaProceso"]').value.trim(),
+          etiquetaNotas: card.querySelector('[data-field="etiquetaNotas"]').value.trim(),
           perfil: card.querySelector('[data-field="perfil"]').value.trim(),
           estado: card.querySelector('[data-field="estado"]').value,
           codigoAcceso: card.querySelector('[data-field="codigoAcceso"]').value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
