@@ -430,6 +430,89 @@
       border: 1px solid rgba(142,230,161,.35);
     }
 
+    .pedido-seguimiento {
+      margin: 8px 0 4px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(142,230,161,.07);
+      border: 1px solid rgba(142,230,161,.25);
+      font-size: 13px;
+    }
+
+    .pedido-seguimiento a {
+      color: var(--gold-light);
+      font-weight: 700;
+    }
+
+    /* Ventana: marcar enviado / seguimiento del transportista */
+    .dialogo-envio {
+      margin: auto;
+      width: min(520px, 94vw);
+      border: 1px solid rgba(200,169,106,.45);
+      border-radius: 18px;
+      background: var(--black-soft);
+      color: var(--white);
+      padding: 22px;
+    }
+
+    .dialogo-envio::backdrop {
+      background: rgba(0,0,0,.7);
+    }
+
+    .dialogo-envio h2 {
+      font-family: 'Playfair Display', serif;
+      color: var(--gold-light);
+      font-size: 22px;
+      margin-bottom: 6px;
+    }
+
+    .dialogo-envio p.ayuda {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+
+    .dialogo-envio label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      margin: 10px 0 4px;
+    }
+
+    .dialogo-envio input[type="text"],
+    .dialogo-envio input[type="url"] {
+      width: 100%;
+    }
+
+    .dialogo-envio .check {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 14px;
+      font-weight: 400;
+    }
+
+    .dialogo-envio .check input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      min-height: 0;
+      padding: 0;
+      flex: 0 0 auto;
+      accent-color: var(--gold);
+    }
+
+    .dialogo-envio [hidden] {
+      display: none !important;
+    }
+
+    .dialogo-envio .acciones {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+
     .pedido-estado.sin-stock {
       color: var(--red);
       background: rgba(255,138,138,.15);
@@ -1410,8 +1493,11 @@
       }
     }
 
+    let pedidosCargados = [];
+
     function renderPedidos(pedidos) {
       const container = document.getElementById("pedidos-container");
+      pedidosCargados = pedidos;
 
       if (pedidos.length === 0) {
         container.innerHTML = `<p class="subtitle">Todavía no hay pedidos.</p>`;
@@ -1461,8 +1547,16 @@
               `).join("<br>")}
             </div>
 
+            ${pedido.seguimiento ? `
+              <div class="pedido-seguimiento">
+                🚚 ${escaparHtml(pedido.seguimiento.transportista || "Transportista")}${pedido.seguimiento.numero ? ` · Nº ${escaparHtml(pedido.seguimiento.numero)}` : ""}
+                ${pedido.seguimiento.url ? ` · <a href="${escaparHtml(pedido.seguimiento.url)}" target="_blank" rel="noopener">Ver seguimiento</a>` : ""}
+              </div>
+            ` : ""}
+
             <div class="toolbar">
-              ${puedeEnviar ? `<button class="btn btn-small" onclick="marcarEnviado('${pedido.id}')">Marcar como enviado</button>` : ""}
+              ${puedeEnviar ? `<button class="btn btn-small" onclick="abrirDialogoEnvio('${pedido.id}', false)">Marcar como enviado</button>` : ""}
+              ${pedido.estadoPreparacion === "enviado" ? `<button class="btn-secondary btn btn-small" onclick="abrirDialogoEnvio('${pedido.id}', true)">${pedido.seguimiento ? "Editar seguimiento" : "Añadir seguimiento"}</button>` : ""}
               ${pedido.factura ? `<button class="btn-secondary btn btn-small" onclick="descargarDocumentoPedido('${pedido.id}', 'factura', '${pedido.factura.numero}')">Factura ${pedido.factura.numero}</button>` : ""}
               ${pedido.albaran ? `<button class="btn-secondary btn btn-small" onclick="descargarDocumentoPedido('${pedido.id}', 'albaran', '${pedido.albaran.numero}')">Albarán ${pedido.albaran.numero}</button>` : ""}
               ${puedeEliminar ? `<button class="btn-danger btn btn-small" onclick="eliminarPedido('${pedido.id}')">Eliminar</button>` : ""}
@@ -1982,23 +2076,76 @@
       descargarBlob(new Blob([buffer], { type: "application/octet-stream" }), nombre);
     }
 
-    async function marcarEnviado(id) {
-      if (!confirm("¿Confirmas que este pedido ha salido? Se descontará del stock real.")) return;
+    // Ventana para marcar un pedido como enviado (con el seguimiento del transportista) o para añadirlo/editarlo después
+    let dialogoEnvioPedido = null;
+    let dialogoEnvioSoloSeguimiento = false;
+
+    function abrirDialogoEnvio(id, soloSeguimiento) {
+      const pedido = pedidosCargados.find(p => p.id === id);
+      if (!pedido) return;
+      dialogoEnvioPedido = id;
+      dialogoEnvioSoloSeguimiento = soloSeguimiento;
+      const s = pedido.seguimiento || {};
+      const dlg = document.getElementById("dialogo-envio");
+      document.getElementById("envio-titulo").textContent = soloSeguimiento
+        ? `Seguimiento · ${pedido.numeroPedido || ""}`
+        : `Marcar como enviado · ${pedido.numeroPedido || ""}`;
+      document.getElementById("envio-ayuda").textContent = soloSeguimiento
+        ? "Escribe o corrige los datos del transportista. Si dejas todo vacío, se quita el seguimiento."
+        : "Al confirmar se descuenta del stock real y el cliente recibe un email con el albarán y, si lo rellenas, el seguimiento. Si aún no tienes el número, déjalo vacío y añádelo después.";
+      document.getElementById("envio-transportista").value = s.transportista || "";
+      document.getElementById("envio-numero").value = s.numero || "";
+      document.getElementById("envio-url").value = s.url || "";
+      document.getElementById("envio-avisar").checked = true;
+      document.getElementById("envio-avisar-fila").hidden = !soloSeguimiento;
+      document.getElementById("envio-error").hidden = true;
+      document.getElementById("envio-guardar").textContent = soloSeguimiento ? "Guardar seguimiento" : "Confirmar envío";
+      dlg.showModal();
+    }
+
+    function cerrarDialogoEnvio() {
+      document.getElementById("dialogo-envio").close();
+    }
+
+    async function guardarDialogoEnvio(event) {
+      event.preventDefault();
+      const id = dialogoEnvioPedido;
+      const seguimiento = {
+        transportista: document.getElementById("envio-transportista").value.trim(),
+        numero: document.getElementById("envio-numero").value.trim(),
+        url: document.getElementById("envio-url").value.trim()
+      };
+      const boton = document.getElementById("envio-guardar");
+      const error = document.getElementById("envio-error");
+      error.hidden = true;
+      boton.disabled = true;
 
       try {
-        const response = await fetch(`/api/pedidos/${encodeURIComponent(id)}/enviar`, {
-          method: "POST",
-          headers: { "x-admin-token": getToken() }
+        const url = dialogoEnvioSoloSeguimiento
+          ? `/api/pedidos/${encodeURIComponent(id)}/seguimiento`
+          : `/api/pedidos/${encodeURIComponent(id)}/enviar`;
+        const response = await fetch(url, {
+          method: dialogoEnvioSoloSeguimiento ? "PUT" : "POST",
+          headers: { "x-admin-token": getToken(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            seguimiento,
+            avisar: dialogoEnvioSoloSeguimiento && document.getElementById("envio-avisar").checked
+          })
         });
 
         const resultado = await response.json();
-        if (!response.ok) throw new Error(resultado.error || "No se pudo marcar el pedido");
+        if (!response.ok) throw new Error(resultado.error || "No se pudo guardar");
+        if (resultado.aviso) alert(resultado.aviso);
 
-        await cargarLotes();
+        cerrarDialogoEnvio();
+        if (!dialogoEnvioSoloSeguimiento) await cargarLotes();
         await cargarPedidos();
 
-      } catch (error) {
-        alert(error.message || "No se pudo marcar el pedido como enviado.");
+      } catch (e) {
+        error.textContent = e.message || "No se pudo guardar.";
+        error.hidden = false;
+      } finally {
+        boton.disabled = false;
       }
     }
 
@@ -2531,6 +2678,44 @@
         });
     }
   </script>
+
+  <!-- Marcar enviado / seguimiento del transportista -->
+  <dialog id="dialogo-envio" class="dialogo-envio">
+    <form onsubmit="guardarDialogoEnvio(event)">
+      <h2 id="envio-titulo">Marcar como enviado</h2>
+      <p class="ayuda" id="envio-ayuda"></p>
+
+      <label for="envio-transportista">Transportista</label>
+      <input id="envio-transportista" type="text" maxlength="60" list="lista-transportistas" placeholder="Correos, SEUR, GLS…">
+      <datalist id="lista-transportistas">
+        <option value="Correos"></option>
+        <option value="Correos Express"></option>
+        <option value="SEUR"></option>
+        <option value="GLS"></option>
+        <option value="MRW"></option>
+        <option value="Nacex"></option>
+        <option value="CTT Express"></option>
+        <option value="DHL"></option>
+        <option value="UPS"></option>
+        <option value="InPost"></option>
+      </datalist>
+
+      <label for="envio-numero">Número de seguimiento</label>
+      <input id="envio-numero" type="text" maxlength="80" placeholder="El que te da el transportista">
+
+      <label for="envio-url">Enlace de seguimiento</label>
+      <input id="envio-url" type="text" maxlength="500" inputmode="url" placeholder="Pega aquí el enlace del transportista">
+
+      <label class="check" id="envio-avisar-fila"><input id="envio-avisar" type="checkbox" checked> Enviar estos datos al cliente por email</label>
+
+      <p class="error-msg" id="envio-error" hidden></p>
+
+      <div class="acciones">
+        <button type="button" class="btn-secondary btn btn-small" onclick="cerrarDialogoEnvio()">Cancelar</button>
+        <button type="submit" class="btn btn-small" id="envio-guardar">Confirmar envío</button>
+      </div>
+    </form>
+  </dialog>
 
 </body>
 </html>

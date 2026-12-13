@@ -1174,6 +1174,14 @@ app.post("/api/pedidos/:id/enviar", requiereAdmin, async (req, res) => {
       return res.status(400).json({ error: "Este pedido ya estaba marcado como enviado" });
     }
 
+    // Transportista, número y enlace de seguimiento (opcionales: se pueden añadir después)
+    let seguimiento = null;
+    try {
+      seguimiento = normalizarSeguimiento(req.body && req.body.seguimiento);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
+
     const stockReal = await leerStockReal();
     const reservado = await leerReservado();
     const movimientos = await leerMovimientos();
@@ -1203,6 +1211,8 @@ app.post("/api/pedidos/:id/enviar", requiereAdmin, async (req, res) => {
 
     pedido.estadoPreparacion = "enviado";
     pedido.fechaEnvio = new Date().toISOString();
+    if (seguimiento) pedido.seguimiento = seguimiento;
+    claveClientePedido(pedido);
 
     try {
       pedido.albaran = { numero: await generarNumeroDocumento("ALB"), fecha: new Date().toISOString() };
@@ -1222,6 +1232,167 @@ app.post("/api/pedidos/:id/enviar", requiereAdmin, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo marcar el pedido como enviado" });
+  }
+});
+
+// Añadir o corregir el seguimiento de un pedido ya enviado; con avisar=true se le manda por email al cliente.
+app.put("/api/pedidos/:id/seguimiento", requiereAdmin, async (req, res) => {
+  try {
+    const pedidos = await leerPedidos();
+    const pedido = pedidos.find(p => p.id === req.params.id);
+    if (!pedido) return res.status(404).json({ error: "Pedido no encontrado" });
+    if (pedido.estadoPreparacion !== "enviado") {
+      return res.status(400).json({ error: "El seguimiento se añade a pedidos ya marcados como enviados" });
+    }
+
+    let seguimiento;
+    try {
+      seguimiento = normalizarSeguimiento(req.body && req.body.seguimiento);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
+
+    pedido.seguimiento = seguimiento; // vacío = se quita
+    claveClientePedido(pedido);
+    await redisSet("pedidos", pedidos);
+
+    let avisado = false;
+    if (req.body && req.body.avisar && seguimiento) {
+      try {
+        await enviarSeguimientoPorEmail(pedido);
+        avisado = true;
+      } catch (error) {
+        console.error(`No se pudo enviar el seguimiento por email del pedido ${pedido.numeroPedido}:`, error);
+        return res.json({ success: true, pedido, avisado: false, aviso: "Guardado, pero no se pudo enviar el email al cliente." });
+      }
+    }
+
+    res.json({ success: true, pedido, avisado });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo guardar el seguimiento" });
+  }
+});
+
+// ---- Mis pedidos (clientes) ----
+const MIS_PEDIDOS_MAX_IP = 6;            // enlaces pedidos por IP...
+const MIS_PEDIDOS_MAX_EMAIL = 3;         // ...y por email...
+const MIS_PEDIDOS_VENTANA_MS = 15 * 60 * 1000; // ...cada 15 minutos
+const MIS_PEDIDOS_MAX_FALLOS = 20;       // accesos no válidos por IP cada 15 minutos
+
+function demasiadosFallosAcceso(req) {
+  return vecesEnVentana(`mis-pedidos-fallo|${ipCliente(req)}`, MIS_PEDIDOS_VENTANA_MS) >= MIS_PEDIDOS_MAX_FALLOS;
+}
+
+// El cliente escribe su email y, si tiene pedidos, recibe un enlace de acceso. La respuesta es siempre la misma
+// (no se revela si un email ha comprado o no).
+app.post("/api/mis-pedidos/enlace", async (req, res) => {
+  const respuesta = { ok: true, mensaje: "Si hay pedidos con ese email, te acabamos de enviar un enlace para verlos. Revisa también la carpeta de spam." };
+  try {
+    const email = normalizarEmail(req.body && req.body.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+      return res.status(400).json({ error: "Escribe un email válido." });
+    }
+
+    const claveIp = `mis-pedidos-ip|${ipCliente(req)}`;
+    const claveEmail = `mis-pedidos-email|${email}`;
+    if (vecesEnVentana(claveIp, MIS_PEDIDOS_VENTANA_MS) >= MIS_PEDIDOS_MAX_IP) {
+      return res.status(429).json({ error: "Has pedido varios enlaces seguidos. Espera unos minutos y vuelve a intentarlo." });
+    }
+    registrarVez(claveIp);
+    if (vecesEnVentana(claveEmail, MIS_PEDIDOS_VENTANA_MS) >= MIS_PEDIDOS_MAX_EMAIL) return res.json(respuesta);
+    registrarVez(claveEmail);
+
+    const pedidos = await leerPedidos();
+    const suyos = pedidos.filter(p =>
+      ESTADOS_PAGO_VISIBLES_CLIENTE.includes(p.estadoPago) && normalizarEmail(p.cliente && p.cliente.email) === email);
+    if (suyos.length === 0) return res.json(respuesta);
+
+    const token = crypto.randomBytes(32).toString("base64url");
+    await redisComando("SET", `mis_pedidos_enlace:${huellaAcceso(token)}`, JSON.stringify(email), "EX", MIS_PEDIDOS_ENLACE_S);
+
+    const nombre = (suyos[suyos.length - 1].cliente || {}).nombre || "";
+    await enviarCorreo({
+      from: REMITENTE_EMAIL,
+      to: email,
+      subject: `Tu acceso a Mis pedidos · ${EMPRESA.nombreComercial}`,
+      html: `
+        <p>Hola ${escaparHtml(nombre)},</p>
+        <p>Pulsa el botón para ver tus pedidos en ${EMPRESA.nombreComercial}: su estado, tus facturas, tus albaranes y el seguimiento de los envíos.</p>
+        ${botonCorreo(`${URL_WEB}/mis-pedidos.html#t=${token}`, "Ver mis pedidos")}
+        <p style="font-size:13px;color:#6b6459;">El enlace sirve una sola vez y caduca en 30 minutos. Si no lo has pedido tú, puedes ignorar este correo: nadie podrá ver tus pedidos sin él.</p>
+      `
+    });
+    res.json(respuesta);
+  } catch (error) {
+    console.error("Mis pedidos: no se pudo enviar el enlace de acceso:", error);
+    res.status(500).json({ error: "No se pudo enviar el enlace. Inténtalo de nuevo en un rato." });
+  }
+});
+
+// Cambia el enlace del email (un solo uso) por una sesión de 2 horas
+app.post("/api/mis-pedidos/entrar", async (req, res) => {
+  try {
+    if (demasiadosFallosAcceso(req)) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
+    const token = String((req.body && req.body.token) || "");
+    const clave = `mis_pedidos_enlace:${huellaAcceso(token)}`;
+    const guardado = token.length > 20 ? await redisComando("GETDEL", clave) : null;
+    if (!guardado) {
+      registrarVez(`mis-pedidos-fallo|${ipCliente(req)}`);
+      return res.status(401).json({ error: "El enlace ha caducado o ya se usó. Pide uno nuevo con tu email." });
+    }
+    const email = JSON.parse(guardado);
+    const sesion = crypto.randomBytes(32).toString("base64url");
+    await redisComando("SET", `mis_pedidos_sesion:${huellaAcceso(sesion)}`, JSON.stringify(email), "EX", MIS_PEDIDOS_SESION_S);
+    res.json({ sesion: "s:" + sesion });
+  } catch (error) {
+    console.error("Mis pedidos: error al entrar:", error);
+    res.status(500).json({ error: "No se pudo abrir tus pedidos. Inténtalo de nuevo." });
+  }
+});
+
+app.get("/api/mis-pedidos", async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    if (demasiadosFallosAcceso(req)) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
+    const pedidos = await pedidosDelAcceso(req.get("x-mis-pedidos"));
+    if (!pedidos) {
+      registrarVez(`mis-pedidos-fallo|${ipCliente(req)}`);
+      return res.status(401).json({ error: "Tu acceso ha caducado. Pide un enlace nuevo con tu email." });
+    }
+    const lista = pedidos
+      .slice()
+      .sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")))
+      .map(pedidoParaCliente);
+    res.json({ pedidos: lista });
+  } catch (error) {
+    console.error("Mis pedidos: error al leer:", error);
+    res.status(500).json({ error: "No se pudieron cargar tus pedidos." });
+  }
+});
+
+// Factura o albarán en PDF de uno de sus pedidos (por número de pedido)
+app.get("/api/mis-pedidos/:numero/:tipo", async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    const tipo = req.params.tipo;
+    if (!["factura", "albaran"].includes(tipo)) return res.status(404).json({ error: "Documento no encontrado" });
+    if (demasiadosFallosAcceso(req)) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
+    const pedidos = await pedidosDelAcceso(req.get("x-mis-pedidos"));
+    if (!pedidos) {
+      registrarVez(`mis-pedidos-fallo|${ipCliente(req)}`);
+      return res.status(401).json({ error: "Tu acceso ha caducado. Pide un enlace nuevo con tu email." });
+    }
+    const pedido = pedidos.find(p => p.numeroPedido === req.params.numero);
+    if (!pedido || !pedido[tipo]) return res.status(404).json({ error: "Este documento todavía no está disponible" });
+
+    const pdf = tipo === "factura" ? await construirFacturaPDF(pedido) : await construirAlbaranPDF(pedido);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${pedido[tipo].numero}.pdf"`);
+    res.send(pdf);
+  } catch (error) {
+    console.error("Mis pedidos: error al generar el documento:", error);
+    res.status(500).json({ error: "No se pudo generar el documento" });
   }
 });
 
@@ -1848,6 +2019,9 @@ async function enviarFacturaPorEmail(pedido, pdfBuffer) {
            <strong>Envío a:</strong> ${escaparHtml(r.direccion)}</p>
         <p>Te adjuntamos la factura <strong>${escaparHtml(pedido.factura.numero)}</strong> en PDF.
            Te avisaremos en cuanto el pedido salga hacia tu dirección.</p>
+        <p>Puedes ver el estado de tu pedido, tu factura y, cuando salga, el seguimiento del envío en <strong>Mis pedidos</strong>.
+           No necesitas crear una cuenta: te basta con este email.</p>
+        ${botonCorreo(enlacePedidoCliente(pedido), "Ver mi pedido")}
         <p>Si tienes cualquier duda, responde a este correo o escríbenos por WhatsApp al ${EMPRESA.telefono}.</p>
       `;
     })(),
@@ -1950,6 +2124,8 @@ async function enviarAvisoTransferenciaCliente(pedido) {
             ${t.url ? `<p><a href="${escaparHtml(t.url)}">Ver las instrucciones de pago</a></p>` : ""}`;
         })()}
         <p>En cuanto recibamos el pago te enviaremos la factura y prepararemos tu café.</p>
+        <p>Puedes ver el estado de tu pedido en cualquier momento en <strong>Mis pedidos</strong>:</p>
+        ${botonCorreo(enlacePedidoCliente(pedido), "Ver mi pedido")}
       `
     });
   } catch (error) {
@@ -2009,12 +2185,147 @@ async function enviarAlbaranPorEmail(pedido, pdfBuffer) {
   await enviarCorreo({
     from: REMITENTE_EMAIL,
     to: email,
-    subject: `Tu pedido va en camino · ${EMPRESA.nombreComercial}`,
+    subject: `Tu pedido ${pedido.numeroPedido || ""} va en camino · ${EMPRESA.nombreComercial}`.replace("  ", " "),
     html: `
       <p>Hola ${escaparHtml((pedido.cliente && pedido.cliente.nombre) || "")},</p>
-      <p>Tu pedido ya ha salido hacia tu dirección. Adjuntamos el albarán de entrega.</p>
+      <p>Tu pedido <strong>${escaparHtml(pedido.numeroPedido || "")}</strong> ya ha salido hacia tu dirección. Adjuntamos el albarán de entrega.</p>
+      ${bloqueSeguimientoHtml(pedido)}
+      <p>Puedes ver el estado de tu pedido, tu factura y el seguimiento cuando quieras en <strong>Mis pedidos</strong>:</p>
+      ${botonCorreo(enlacePedidoCliente(pedido), "Ver mi pedido")}
     `,
     attachments: [{ filename: `${pedido.albaran.numero}.pdf`, content: pdfBuffer }]
+  });
+}
+
+// ---- Seguimiento del transportista y zona «Mis pedidos» (sin contraseña) ----
+// Cada pedido tiene una clave privada (claveCliente) para el botón «Ver mi pedido» de los correos: abre solo ese pedido.
+// Para ver todos sus pedidos, el cliente pide en mis-pedidos.html un enlace a su email: sirve una vez y caduca a los 30 min;
+// al usarlo se abre una sesión de 2 horas. En Redis solo se guarda la huella (SHA-256) de esos enlaces y sesiones.
+
+const ESTADOS_PAGO_VISIBLES_CLIENTE = ["esperando_transferencia", "pagado", "pagado_sin_stock", "cancelado"];
+const MIS_PEDIDOS_ENLACE_S = 30 * 60;
+const MIS_PEDIDOS_SESION_S = 2 * 60 * 60;
+
+function claveClientePedido(pedido) {
+  if (!pedido.claveCliente) pedido.claveCliente = crypto.randomBytes(24).toString("base64url");
+  return pedido.claveCliente;
+}
+
+function enlacePedidoCliente(pedido) {
+  return `${URL_WEB}/mis-pedidos.html#p=${claveClientePedido(pedido)}`;
+}
+
+function botonCorreo(url, texto) {
+  return `<p style="margin:18px 0;"><a href="${escaparHtml(url)}" style="display:inline-block;background:#c8a96a;color:#11100f;padding:12px 24px;border-radius:30px;text-decoration:none;font-weight:bold;">${escaparHtml(texto)}</a></p>`;
+}
+
+function huellaAcceso(texto) {
+  return crypto.createHash("sha256").update(String(texto)).digest("hex");
+}
+
+function normalizarEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
+
+// Datos del transportista que escribe ella en el panel. Todo opcional; el enlace tiene que ser http(s).
+function normalizarSeguimiento(datos) {
+  const d = datos || {};
+  const transportista = String(d.transportista || "").trim().replace(/\s+/g, " ").slice(0, 60);
+  const numero = String(d.numero || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  let url = String(d.url || "").trim().slice(0, 500);
+  if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
+  if (url) {
+    try {
+      const u = new URL(url);
+      if (!["http:", "https:"].includes(u.protocol)) throw new Error();
+      url = u.toString();
+    } catch (e) {
+      throw new Error("El enlace de seguimiento no es válido. Cópialo tal cual de la web del transportista.");
+    }
+  }
+  if (!transportista && !numero && !url) return null;
+  return { transportista, numero, url, fecha: new Date().toISOString() };
+}
+
+function bloqueSeguimientoHtml(pedido) {
+  const s = pedido.seguimiento;
+  if (!s) return "";
+  return `
+    <div style="margin:16px 0;padding:14px 16px;border:1px solid #e2c47d;border-radius:12px;background:#fffaf0;">
+      <p style="margin:0 0 6px;"><strong>Seguimiento del envío</strong></p>
+      <p style="margin:0;">
+        ${s.transportista ? `Transportista: <strong>${escaparHtml(s.transportista)}</strong><br>` : ""}
+        ${s.numero ? `Número de seguimiento: <strong>${escaparHtml(s.numero)}</strong>` : ""}
+      </p>
+      ${s.url ? botonCorreo(s.url, "Seguir mi envío") : ""}
+    </div>`;
+}
+
+function estadoPedidoCliente(pedido) {
+  if (pedido.estadoPago === "cancelado") return { codigo: "cancelado", texto: "Cancelado" };
+  if (pedido.estadoPago === "esperando_transferencia") return { codigo: "transferencia", texto: "Esperando tu transferencia" };
+  if (pedido.estadoPreparacion === "enviado") return { codigo: "enviado", texto: "Enviado" };
+  return { codigo: "preparacion", texto: "Pagado · en preparación" };
+}
+
+// Lo que ve el cliente de su pedido (nunca la clave, el DNI ni datos internos)
+function pedidoParaCliente(pedido) {
+  const r = resumenPedidoTexto(pedido);
+  return {
+    numero: pedido.numeroPedido || "",
+    fecha: pedido.fecha || null,
+    estado: estadoPedidoCliente(pedido),
+    lineas: r.lineas,
+    total: r.total,
+    direccion: r.direccion,
+    factura: pedido.factura ? pedido.factura.numero : null,
+    albaran: pedido.albaran ? pedido.albaran.numero : null,
+    fechaEnvio: pedido.fechaEnvio || null,
+    seguimiento: pedido.seguimiento
+      ? { transportista: pedido.seguimiento.transportista, numero: pedido.seguimiento.numero, url: pedido.seguimiento.url }
+      : null
+  };
+}
+
+function compararSeguro(a, b) {
+  const x = crypto.createHash("sha256").update(String(a)).digest();
+  const y = crypto.createHash("sha256").update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+}
+
+// Qué pedidos puede ver quien trae este acceso: "s:<sesión>" (todos los de su email) o "p:<clave>" (solo ese pedido)
+async function pedidosDelAcceso(acceso) {
+  const valor = String(acceso || "");
+  const pedidos = await leerPedidos();
+  const visibles = pedidos.filter(p => ESTADOS_PAGO_VISIBLES_CLIENTE.includes(p.estadoPago));
+
+  if (valor.startsWith("s:") && valor.length > 20) {
+    const email = await redisGet(`mis_pedidos_sesion:${huellaAcceso(valor.slice(2))}`, null);
+    if (!email) return null;
+    return visibles.filter(p => normalizarEmail(p.cliente && p.cliente.email) === email);
+  }
+  if (valor.startsWith("p:") && valor.length > 20) {
+    const clave = valor.slice(2);
+    const pedido = visibles.find(p => p.claveCliente && compararSeguro(p.claveCliente, clave));
+    return pedido ? [pedido] : null;
+  }
+  return null;
+}
+
+async function enviarSeguimientoPorEmail(pedido) {
+  const email = pedido.cliente && pedido.cliente.email;
+  if (!email || !pedido.seguimiento) return;
+  await enviarCorreo({
+    from: REMITENTE_EMAIL,
+    to: email,
+    subject: `Seguimiento de tu pedido ${pedido.numeroPedido || ""} · ${EMPRESA.nombreComercial}`.replace("  ", " "),
+    html: `
+      <p>Hola ${escaparHtml((pedido.cliente && pedido.cliente.nombre) || "")},</p>
+      <p>Ya tienes los datos para seguir el envío de tu pedido <strong>${escaparHtml(pedido.numeroPedido || "")}</strong>.</p>
+      ${bloqueSeguimientoHtml(pedido)}
+      <p>También los tienes, junto con tu factura y tu albarán, en <strong>Mis pedidos</strong>:</p>
+      ${botonCorreo(enlacePedidoCliente(pedido), "Ver mi pedido")}
+    `
   });
 }
 
@@ -2557,6 +2868,7 @@ async function marcarEsperandoTransferencia(session) {
     console.error(`No se pudieron leer los datos de transferencia del pedido ${pedido.numeroPedido}:`, error);
   }
 
+  claveClientePedido(pedido); // para el botón «Ver mi pedido» del correo al cliente (se guarda aquí, antes de enviarlo)
   await redisSet("pedidos", pedidos);
 
   await avisarEmpresaPedido(pedido, "transferencia");

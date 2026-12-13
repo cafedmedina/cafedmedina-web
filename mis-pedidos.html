@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Mis pedidos | AURINEGRA</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --gold: #c8a96a;
+      --gold-light: #e2c47d;
+      --black: #11100f;
+      --coffee: #3a2418;
+      --cream: #f3eadc;
+      --card: #fffaf2;
+      --text: #2a2520;
+      --muted: #6d6258;
+      --green: #2f7d4a;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lato', Arial, sans-serif;
+      background: var(--cream);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a { color: inherit; }
+
+    header {
+      background: var(--black);
+      padding: 18px 7%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: var(--gold-light);
+      text-decoration: none;
+    }
+
+    .header-link {
+      color: var(--gold-light);
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 15px;
+    }
+
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 36px 20px 60px;
+    }
+
+    h1 {
+      font-family: 'Playfair Display', serif;
+      color: var(--coffee);
+      font-size: clamp(32px, 5vw, 46px);
+      text-align: center;
+      margin-bottom: 6px;
+    }
+
+    .intro {
+      text-align: center;
+      color: var(--muted);
+      margin-bottom: 28px;
+    }
+
+    .caja {
+      background: var(--card);
+      border: 1px solid rgba(200,169,106,.45);
+      border-radius: 22px;
+      padding: 26px;
+      box-shadow: 0 14px 34px rgba(58,36,24,.08);
+    }
+
+    .acceso { max-width: 480px; margin: 0 auto; }
+
+    .acceso label {
+      display: block;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .acceso input {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(200,169,106,.6);
+      font-size: 16px;
+      font-family: inherit;
+      background: #fff;
+    }
+
+    .btn {
+      display: inline-block;
+      margin-top: 14px;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold));
+      color: var(--black);
+      border: 0;
+      border-radius: 30px;
+      padding: 12px 24px;
+      font-weight: 900;
+      font-size: 15px;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .btn:disabled { opacity: .6; cursor: default; }
+
+    .btn-sec {
+      display: inline-block;
+      background: transparent;
+      border: 1px solid var(--gold);
+      color: var(--coffee);
+      border-radius: 30px;
+      padding: 8px 16px;
+      font-weight: 700;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .nota {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+
+    .mensaje {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(200,169,106,.15);
+      font-size: 14px;
+    }
+
+    .mensaje.error { background: rgba(180,40,40,.1); color: #8a1f1f; }
+
+    .barra {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .pedido { margin-bottom: 18px; }
+
+    .pedido-cab {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .pedido-num {
+      font-family: 'Playfair Display', serif;
+      font-size: 22px;
+      color: var(--coffee);
+      font-weight: 700;
+    }
+
+    .pedido-fecha { color: var(--muted); font-size: 14px; }
+
+    .estado {
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: .4px;
+      text-transform: uppercase;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid;
+      white-space: nowrap;
+    }
+
+    .estado.preparacion, .estado.transferencia { color: #8a5a00; background: rgba(232,181,90,.18); border-color: rgba(200,140,40,.45); }
+    .estado.enviado { color: var(--green); background: rgba(47,125,74,.1); border-color: rgba(47,125,74,.35); }
+    .estado.cancelado { color: #8a1f1f; background: rgba(180,40,40,.08); border-color: rgba(180,40,40,.3); }
+
+    .lineas { list-style: none; margin: 0 0 10px; }
+    .lineas li { padding: 2px 0; }
+
+    .datos { font-size: 14px; color: var(--muted); }
+    .datos strong { color: var(--text); }
+
+    .seguimiento {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: #fff;
+      border: 1px solid rgba(200,169,106,.55);
+    }
+
+    .seguimiento .btn { margin-top: 10px; }
+
+    .docs {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    .vacio { text-align: center; color: var(--muted); }
+
+    [hidden] { display: none !important; }
+
+    .footer-legal {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      padding: 24px 20px;
+      background: #11100f;
+      color: #f5f1e8;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .footer-legal a { color: #e2c47d; text-decoration: none; font-weight: 600; }
+    .footer-legal a:hover { color: #fff; }
+
+    @media (max-width: 600px) {
+      header { padding: 14px 18px; }
+      .brand { font-size: 21px; }
+      .caja { padding: 20px 18px; }
+      .footer-legal { gap: 12px; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <a href="index.html" class="brand">AURINEGRA</a>
+    <a href="tienda.html" class="header-link">Tienda</a>
+  </header>
+
+  <main>
+    <h1>Mis pedidos</h1>
+    <p class="intro">El estado de tus pedidos, tus facturas y el seguimiento del envío. Sin cuenta ni contraseña: solo tu email.</p>
+
+    <!-- Pedir enlace de acceso -->
+    <section id="seccion-acceso" class="caja acceso" hidden>
+      <form id="form-acceso">
+        <label for="email">Tu email</label>
+        <input id="email" type="email" autocomplete="email" inputmode="email" placeholder="El que usaste al comprar" required>
+        <button class="btn" type="submit" id="btn-enlace">Enviarme el enlace</button>
+      </form>
+      <p class="nota">Te enviaremos un enlace para ver tus pedidos. Sirve una sola vez y caduca en 30 minutos.</p>
+      <p class="mensaje" id="mensaje-acceso" hidden></p>
+    </section>
+
+    <!-- Lista de pedidos -->
+    <section id="seccion-pedidos" hidden>
+      <div class="barra">
+        <span id="texto-barra"></span>
+        <button class="btn-sec" type="button" id="btn-salir">Salir</button>
+      </div>
+      <div id="lista-pedidos"></div>
+      <p class="mensaje" id="aviso-un-pedido" hidden>
+        Estás viendo este pedido. Para ver todos tus pedidos, pulsa «Salir» y pide un enlace con tu email.
+      </p>
+    </section>
+
+    <p class="mensaje" id="mensaje-general" hidden></p>
+  </main>
+
+  <footer>
+    <div class="footer-legal">
+      <span>©2026 AURINEGRA · D’Medina Global Trade, S.L. · CIF: B05653621</span>
+      <a href="aviso-legal.html">Aviso legal</a>
+      <a href="politica-privacidad.html">Política de privacidad</a>
+      <a href="politica-cookies.html">Política de cookies</a>
+      <a href="configuracion-cookies.html">Configuración de cookies</a>
+    </div>
+  </footer>
+
+  <script>
+    // El acceso se guarda solo en esta pestaña (sessionStorage): al cerrarla, hay que volver a pedir enlace.
+    const CLAVE_ACCESO = "misPedidosAcceso";
+
+    function escapar(texto) {
+      return String(texto == null ? "" : texto)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function mostrar(id, visible) { document.getElementById(id).hidden = !visible; }
+
+    function mensaje(id, texto, esError) {
+      const el = document.getElementById(id);
+      el.textContent = texto;
+      el.classList.toggle("error", Boolean(esError));
+      el.hidden = !texto;
+    }
+
+    function mostrarAcceso(texto, esError) {
+      mostrar("seccion-pedidos", false);
+      mostrar("seccion-acceso", true);
+      mensaje("mensaje-acceso", texto || "", esError);
+    }
+
+    function fecha(iso) {
+      if (!iso) return "";
+      return new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
+    }
+
+    async function cargarPedidos() {
+      const acceso = sessionStorage.getItem(CLAVE_ACCESO);
+      if (!acceso) return mostrarAcceso();
+
+      mensaje("mensaje-general", "Cargando tus pedidos…");
+      try {
+        const r = await fetch("/api/mis-pedidos", { headers: { "x-mis-pedidos": acceso } });
+        const datos = await r.json().catch(() => ({}));
+        mensaje("mensaje-general", "");
+        if (r.status === 401) {
+          sessionStorage.removeItem(CLAVE_ACCESO);
+          return mostrarAcceso(datos.error || "Tu acceso ha caducado. Pide un enlace nuevo.", true);
+        }
+        if (!r.ok) throw new Error(datos.error || "No se pudieron cargar tus pedidos.");
+        pintarPedidos(datos.pedidos || [], acceso.startsWith("p:"));
+      } catch (error) {
+        mensaje("mensaje-general", error.message || "No se pudieron cargar tus pedidos.", true);
+      }
+    }
+
+    function pintarPedidos(pedidos, soloUno) {
+      mostrar("seccion-acceso", false);
+      mostrar("seccion-pedidos", true);
+      mostrar("aviso-un-pedido", soloUno);
+      document.getElementById("texto-barra").textContent = soloUno
+        ? "Tu pedido"
+        : pedidos.length === 1 ? "Tienes 1 pedido" : `Tienes ${pedidos.length} pedidos`;
+
+      const lista = document.getElementById("lista-pedidos");
+      if (!pedidos.length) {
+        lista.innerHTML = `<div class="caja vacio">No hay pedidos con este email.</div>`;
+        return;
+      }
+
+      lista.innerHTML = pedidos.map(p => {
+        const s = p.seguimiento;
+        return `
+          <article class="caja pedido">
+            <div class="pedido-cab">
+              <div>
+                <div class="pedido-num">${escapar(p.numero)}</div>
+                <div class="pedido-fecha">${escapar(fecha(p.fecha))}</div>
+              </div>
+              <span class="estado ${escapar(p.estado.codigo)}">${escapar(p.estado.texto)}</span>
+            </div>
+
+            <ul class="lineas">${p.lineas.map(l => `<li>${escapar(l)}</li>`).join("")}</ul>
+
+            <div class="datos">
+              <strong>Total:</strong> ${escapar(p.total)} (IVA incluido)<br>
+              <strong>Envío a:</strong> ${escapar(p.direccion)}
+              ${p.fechaEnvio ? `<br><strong>Enviado el:</strong> ${escapar(fecha(p.fechaEnvio))}` : ""}
+            </div>
+
+            ${s ? `
+              <div class="seguimiento">
+                <strong>Seguimiento del envío</strong><br>
+                ${s.transportista ? `Transportista: <strong>${escapar(s.transportista)}</strong><br>` : ""}
+                ${s.numero ? `Número de seguimiento: <strong>${escapar(s.numero)}</strong>` : ""}
+                ${s.url ? `<br><a class="btn" href="${escapar(s.url)}" target="_blank" rel="noopener noreferrer">Seguir mi envío</a>` : ""}
+              </div>
+            ` : (p.estado.codigo === "enviado" ? `<p class="nota">En cuanto tengamos el número de seguimiento del transportista lo verás aquí y te lo enviaremos por email.</p>` : "")}
+
+            ${(p.factura || p.albaran) ? `
+              <div class="docs">
+                ${p.factura ? `<button class="btn-sec" type="button" data-doc="factura" data-num="${escapar(p.numero)}">Factura ${escapar(p.factura)} (PDF)</button>` : ""}
+                ${p.albaran ? `<button class="btn-sec" type="button" data-doc="albaran" data-num="${escapar(p.numero)}">Albarán ${escapar(p.albaran)} (PDF)</button>` : ""}
+              </div>
+            ` : ""}
+          </article>`;
+      }).join("");
+    }
+
+    // Abre la factura o el albarán en PDF (la petición lleva el acceso, por eso no es un enlace normal)
+    document.getElementById("lista-pedidos").addEventListener("click", async e => {
+      const boton = e.target.closest("button[data-doc]");
+      if (!boton) return;
+      const acceso = sessionStorage.getItem(CLAVE_ACCESO);
+      const ventana = window.open("", "_blank");
+      boton.disabled = true;
+      try {
+        const r = await fetch(`/api/mis-pedidos/${encodeURIComponent(boton.dataset.num)}/${boton.dataset.doc}`, {
+          headers: { "x-mis-pedidos": acceso || "" }
+        });
+        if (!r.ok) {
+          const datos = await r.json().catch(() => ({}));
+          throw new Error(datos.error || "No se pudo abrir el documento.");
+        }
+        const url = URL.createObjectURL(await r.blob());
+        if (ventana) {
+          ventana.location.href = url;
+        } else {
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${boton.dataset.doc}-${boton.dataset.num}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+      } catch (error) {
+        if (ventana) ventana.close();
+        alert(error.message);
+      } finally {
+        boton.disabled = false;
+      }
+    });
+
+    document.getElementById("form-acceso").addEventListener("submit", async e => {
+      e.preventDefault();
+      const boton = document.getElementById("btn-enlace");
+      const email = document.getElementById("email").value.trim();
+      boton.disabled = true;
+      mensaje("mensaje-acceso", "");
+      try {
+        const r = await fetch("/api/mis-pedidos/enlace", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email })
+        });
+        const datos = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(datos.error || "No se pudo enviar el enlace.");
+        mensaje("mensaje-acceso", datos.mensaje || "Revisa tu email.");
+      } catch (error) {
+        mensaje("mensaje-acceso", error.message, true);
+      } finally {
+        boton.disabled = false;
+      }
+    });
+
+    document.getElementById("btn-salir").addEventListener("click", () => {
+      sessionStorage.removeItem(CLAVE_ACCESO);
+      document.getElementById("lista-pedidos").innerHTML = "";
+      mostrarAcceso("Has salido de tus pedidos.");
+    });
+
+    // Al llegar desde un email: #t=... (enlace de acceso, un solo uso) o #p=... (botón «Ver mi pedido»)
+    (async () => {
+      const hash = new URLSearchParams(location.hash.slice(1));
+      const t = hash.get("t");
+      const p = hash.get("p");
+      if (t || p) history.replaceState(null, "", location.pathname); // que no quede en el historial ni se comparta
+
+      if (p) {
+        sessionStorage.setItem(CLAVE_ACCESO, "p:" + p);
+      } else if (t) {
+        mensaje("mensaje-general", "Abriendo tus pedidos…");
+        try {
+          const r = await fetch("/api/mis-pedidos/entrar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: t })
+          });
+          const datos = await r.json().catch(() => ({}));
+          mensaje("mensaje-general", "");
+          if (!r.ok) return mostrarAcceso(datos.error || "El enlace no es válido. Pide uno nuevo.", true);
+          sessionStorage.setItem(CLAVE_ACCESO, datos.sesion);
+        } catch (error) {
+          mensaje("mensaje-general", "");
+          return mostrarAcceso("No se pudo comprobar el enlace. Inténtalo de nuevo.", true);
+        }
+      }
+      cargarPedidos();
+    })();
+  </script>
+</body>
+</html>
