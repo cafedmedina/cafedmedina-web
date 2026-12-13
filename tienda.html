@@ -211,6 +211,7 @@
       aspect-ratio: 4 / 5;
       margin: 0 auto 12px;
       perspective: 1500px;
+      position: relative;
       cursor: pointer;
     }
 
@@ -277,6 +278,107 @@
       display: block;
       width: 660px;
       height: 200px;
+    }
+
+    /* Lupa: abre la bolsa en grande; tocando la bolsa se acerca al recuadro de la etiqueta */
+    .foto-lupa {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      z-index: 5;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(200,169,106,.8);
+      background: rgba(255,250,240,.92);
+      color: #3a2418;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-in;
+      box-shadow: 0 6px 16px rgba(0,0,0,.25);
+      transition: transform .2s ease, background .2s ease;
+    }
+
+    .foto-lupa:hover,
+    .foto-lupa:focus-visible {
+      transform: scale(1.08);
+      background: #fff;
+    }
+
+    .foto-lupa svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .zoom-bolsa {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      background: rgba(18, 12, 9, .88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 16px;
+    }
+
+    .zoom-bolsa[hidden] {
+      display: none;
+    }
+
+    .zoom-marco {
+      width: min(92vw, 72vh);
+      aspect-ratio: 4 / 5;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #fff;
+      box-shadow: 0 24px 60px rgba(0,0,0,.45);
+    }
+
+    .zoom-lienzo {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-origin: 0 0;
+      transition: transform .45s ease;
+      cursor: zoom-in;
+    }
+
+    .zoom-lienzo img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+
+    /* Acercado: el centro del recuadro (69,6 % / 75,5 % de la foto) queda en el centro, a 2,9 aumentos */
+    .zoom-lienzo.acercado {
+      transform: translate(-151.9%, -169%) scale(2.9);
+      cursor: zoom-out;
+    }
+
+    .zoom-ayuda {
+      color: rgba(255,255,255,.85);
+      font-size: 14px;
+      text-align: center;
+      margin: 0;
+    }
+
+    .zoom-cerrar {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(200,169,106,.7);
+      background: rgba(255,250,240,.12);
+      color: #fff;
+      font-size: 26px;
+      line-height: 1;
+      cursor: pointer;
     }
 
     .product-right,
@@ -1360,6 +1462,9 @@
       <div class="product-left">
         <div class="product-image">
           <div class="foto-giro" onclick="this.classList.toggle('girada')">
+            <button type="button" class="foto-lupa" aria-label="Ver la bolsa en grande y leer la etiqueta" title="Ver en grande" onclick="event.stopPropagation(); abrirZoomBolsa();">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M10.5 7.8v5.4M7.8 10.5h5.4"/></svg>
+            </button>
             <div class="foto-giro-inner">
               <div class="foto-giro-cara foto-giro-frente">
                 <img src="img/empaque-ambiente-lote.jpg" alt="Bolsa de café AURINEGRA 250 g en un ambiente cafetero">
@@ -1732,7 +1837,8 @@
         const canvas = el.querySelector("canvas");
         if (canvas) {
           const ancho = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]);
-          const w = Math.max(96, Math.min(1320, Math.round(ancho * (window.devicePixelRatio || 1) * 2)));
+          const aumento = Number(el.dataset.zoom || 1);   // en el zoom la etiqueta se ve ~3 veces más grande
+          const w = Math.max(96, Math.min(1980, Math.round(ancho * (window.devicePixelRatio || 1) * 2 * aumento)));
           if (canvas.width !== w) {
             canvas.width = w;
             canvas.height = Math.round(w * 200 / 660);
@@ -1784,7 +1890,7 @@
       const ctx = canvas.getContext("2d");
       ctx.setTransform(canvas.width / 660, 0, 0, canvas.height / 200, 0, 0);
       ctx.clearRect(0, 0, 660, 200);
-      ctx.fillStyle = "rgba(22, 19, 17, .9)";
+      ctx.fillStyle = "rgba(28, 26, 23, .88)";
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = "left";
 
@@ -1798,10 +1904,10 @@
       dibujarValor(ctx, d.tueste, 334, 154, false);
 
       if (d.notas) {
-        letraQueCabe(ctx, d.notas, 400, 19, 14, 462);
+        letraQueCabe(ctx, d.notas, 400, 25, 17, 462);
         let txt = d.notas;
         while (ctx.measureText(txt).width > 462 && txt.length > 4) txt = txt.slice(0, -2).trimEnd() + "…";
-        ctx.fillText(txt, 26, 157.4);
+        ctx.fillText(txt, 26, 163);
       }
 
       if (d.puntos) {
@@ -1841,6 +1947,41 @@
       }
       document.querySelectorAll(".etiqueta-lote canvas").forEach(c => dibujarEtiqueta(c, datos));
     }
+
+    // ---- Lupa: bolsa en grande; tocando la bolsa se acerca a la etiqueta ----
+    function abrirZoomBolsa() {
+      const zoom = document.getElementById("zoom-bolsa");
+      zoom.hidden = false;
+      document.body.style.overflow = "hidden";
+      document.getElementById("zoom-lienzo").classList.remove("acercado");
+      document.getElementById("zoom-ayuda").textContent = "Toca la bolsa para leer la etiqueta";
+      colocarEtiquetasFoto();
+      zoom.querySelector(".zoom-cerrar").focus();
+    }
+
+    function cerrarZoomBolsa() {
+      document.getElementById("zoom-bolsa").hidden = true;
+      document.body.style.overflow = "";
+    }
+
+    document.addEventListener("click", e => {
+      const zoom = document.getElementById("zoom-bolsa");
+      if (!zoom || zoom.hidden) return;
+      const lienzo = document.getElementById("zoom-lienzo");
+      if (lienzo.contains(e.target)) {
+        const acercado = lienzo.classList.toggle("acercado");
+        document.getElementById("zoom-ayuda").textContent = acercado
+          ? "Toca de nuevo para ver la bolsa entera"
+          : "Toca la bolsa para leer la etiqueta";
+      } else if (e.target === zoom) {
+        cerrarZoomBolsa();
+      }
+    });
+
+    document.addEventListener("keydown", e => {
+      const zoom = document.getElementById("zoom-bolsa");
+      if (e.key === "Escape" && zoom && !zoom.hidden) cerrarZoomBolsa();
+    });
 
     window.addEventListener("resize", colocarEtiquetasFoto);
     colocarEtiquetasFoto();
@@ -2256,6 +2397,18 @@
 
   window.addEventListener("load", mostrarBannerCookies);
 </script>
+
+<!-- Zoom de la bolsa (lupa de la foto de la tienda) -->
+<div id="zoom-bolsa" class="zoom-bolsa" hidden role="dialog" aria-modal="true" aria-label="Bolsa AURINEGRA en grande">
+  <button type="button" class="zoom-cerrar" aria-label="Cerrar" onclick="cerrarZoomBolsa()">×</button>
+  <div class="zoom-marco">
+    <div class="zoom-lienzo" id="zoom-lienzo">
+      <img src="img/empaque-fondo-blanco-lote.jpg" alt="Bolsa de café AURINEGRA 250 g">
+      <div class="etiqueta-lote" aria-hidden="true" data-zoom="3" data-quad="53.98,73.03 85.24,70.49 85.24,77.89 53.98,80.67"><canvas width="1320" height="400"></canvas></div>
+    </div>
+  </div>
+  <p class="zoom-ayuda" id="zoom-ayuda">Toca la bolsa para leer la etiqueta</p>
+</div>
 
 </body>
 </html>
