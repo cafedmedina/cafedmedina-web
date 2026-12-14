@@ -1464,7 +1464,7 @@
     </a>
 
     <nav id="main-menu">
-      <a href="pasaporte.html">Nuestro café</a>
+      <a href="pasaporte.html">Pasaporte</a>
       <a href="preparacion.html">Preparación</a>
       <a href="historia.html">Historia</a>
       <a href="contacto.html">Profesionales</a>
@@ -1478,7 +1478,7 @@
 </a>
 
     <nav id="mobile-menu" class="mobile-menu">
-      <a href="pasaporte.html" onclick="closeMenu()">Nuestro café</a>
+      <a href="pasaporte.html" onclick="closeMenu()">Pasaporte</a>
       <a href="preparacion.html" onclick="closeMenu()">Preparación</a>
       <a href="historia.html" onclick="closeMenu()">Historia</a>
       <a href="contacto.html" onclick="closeMenu()">Profesionales</a>
@@ -1916,6 +1916,8 @@ function pintarVideo() {
   const metodoInicial = RECETAS[desdeEnlace] ? desdeEnlace : "espresso";
   cantidad = RECETAS[metodoInicial].cantidad.inicio;
   elegirMetodo(metodoInicial);
+  // preparacion.html#moka desde el buscador estando ya en esta página
+  window.addEventListener("hashchange", () => { const m = location.hash.replace("#", ""); if (RECETAS[m]) elegirMetodo(m); });
 })();
 </script>
 
@@ -2062,5 +2064,6 @@ window.addEventListener("load", activarAnimacionesScroll);
   window.addEventListener("load", mostrarBannerCookies);
 </script>
 
+<script src="js/buscador.js" defer></script>
 </body>
 </html>

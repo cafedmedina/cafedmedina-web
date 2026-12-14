@@ -386,7 +386,7 @@
 
       <h2>Nuestro café</h2>
 
-      <details>
+      <details id="faq-sca">
         <summary>¿Qué significa «86+ puntos SCA»?</summary>
         <p>
           Es la puntuación de cata según el protocolo de la Specialty Coffee Association (SCA). Un café es «de especialidad»
@@ -396,7 +396,7 @@
         </p>
       </details>
 
-      <details>
+      <details id="faq-molido">
         <summary>¿Lo compro en grano o molido?</summary>
         <p>
           Si tienes molinillo, en grano: conserva mejor el aroma. Si no, lo molemos <strong>bajo pedido</strong>, justo después
@@ -405,7 +405,7 @@
         </p>
       </details>
 
-      <details>
+      <details id="faq-tueste">
         <summary>¿Cuándo se tostó mi café?</summary>
         <p>
           Cada lote tiene su fecha de tueste: la ves en la tienda al elegir el lote y va marcada en la bolsa.
@@ -413,7 +413,7 @@
         </p>
       </details>
 
-      <details>
+      <details id="faq-conservar">
         <summary>¿Cómo lo conservo?</summary>
         <p>
           En su bolsa, bien cerrada con el zip, en un lugar fresco, seco y sin luz. No hace falta nevera.
@@ -422,7 +422,7 @@
         </p>
       </details>
 
-      <details>
+      <details id="faq-pasaporte">
         <summary>¿Qué es el Pasaporte y el código de mi bolsa?</summary>
         <p>
           El <a href="pasaporte.html">Pasaporte del café</a> cuenta de dónde viene AURINEGRA: quién lo cultiva, la finca,
@@ -433,17 +433,17 @@
 
       <h2>Envíos</h2>
 
-      <details>
+      <details id="faq-destinos">
         <summary>¿A dónde enviáis?</summary>
         <p>A la Península y Baleares. Por ahora no enviamos a Canarias, Ceuta ni Melilla.</p>
       </details>
 
-      <details>
+      <details id="faq-coste">
         <summary>¿Cuánto cuesta el envío?</summary>
         <p id="faq-gastos">El envío es gratis a partir de un importe mínimo de compra. Por debajo, el coste aparece calculado en el carrito antes de pagar.</p>
       </details>
 
-      <details>
+      <details id="faq-plazo">
         <summary>¿Cuánto tarda en llegar?</summary>
         <p>
           Preparamos tu pedido en 1 a 3 días laborables desde el pago y la agencia lo entrega normalmente en 24–72 horas laborables.
@@ -453,7 +453,7 @@
 
       <h2>Pedidos y pagos</h2>
 
-      <details>
+      <details id="faq-cuenta">
         <summary>¿Tengo que crear una cuenta?</summary>
         <p>
           No. En <a href="mis-pedidos.html">Mis pedidos</a> escribes el email con el que compraste y te enviamos un enlace
@@ -461,7 +461,7 @@
         </p>
       </details>
 
-      <details>
+      <details id="faq-pago">
         <summary>¿Cómo puedo pagar?</summary>
         <p>
           En la pasarela segura de Stripe: con tarjeta y, según disponibilidad, Bizum, PayPal o transferencia.
@@ -469,7 +469,7 @@
         </p>
       </details>
 
-      <details>
+      <details id="faq-factura">
         <summary>¿Recibo factura? ¿Puedo comprar como empresa?</summary>
         <p>
           Sí: la factura te llega por email al confirmarse el pago y también la tienes en Mis pedidos.
@@ -477,7 +477,7 @@
         </p>
       </details>
 
-      <details>
+      <details id="faq-devolucion">
         <summary>¿Puedo devolver el café?</summary>
         <p>
           Sí, en 14 días, si las bolsas siguen <strong>cerradas</strong>. Una bolsa abierta o el café molido bajo pedido
@@ -488,7 +488,7 @@
 
       <h2>Profesionales</h2>
 
-      <details>
+      <details id="faq-profesionales">
         <summary>Tengo una cafetería, tienda o restaurante. ¿Vendéis a profesionales?</summary>
         <p>
           Sí, con condiciones especiales para hostelería, tiendas gourmet y distribuidores.
@@ -502,6 +502,16 @@
 
     </section>
   </main>
+
+  <script>
+    // preguntas-frecuentes.html#faq-coste abre y enseña esa pregunta (enlaces del buscador)
+    function abrirPreguntaDelEnlace() {
+      const d = location.hash && document.getElementById(location.hash.slice(1));
+      if (d && d.tagName === "DETAILS") { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    }
+    window.addEventListener("hashchange", abrirPreguntaDelEnlace);
+    abrirPreguntaDelEnlace();
+  </script>
 
   <script>
     // Importes de envío actuales (los mismos que usa el carrito, editables en el panel)

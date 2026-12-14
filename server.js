@@ -18,6 +18,8 @@ app.use(cors());
 // (cata/<codigo>.pdf), que solo se ven desde ficha-cata.html a través de /api/cata/:codigo.
 const EXTENSIONES_PUBLICAS = [".html", ".css", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".ico", ".mp4", ".webm"];
 const CARPETAS_PRIVADAS = ["node_modules", "data", "cata"];
+// Únicos .js que puede descargar el navegador (los demás .js son código del servidor y siguen privados)
+const SCRIPTS_PUBLICOS = ["/js/buscador.js"];
 
 app.use((req, res, next) => {
   if (req.path.startsWith("/api/") || req.path.startsWith("/webhook/")) return next();
@@ -31,6 +33,8 @@ app.use((req, res, next) => {
 
   const primeraCarpeta = ruta.split("/")[1] || "";
   const extension = path.extname(ruta);
+
+  if (SCRIPTS_PUBLICOS.includes(ruta)) return next();
 
   if (CARPETAS_PRIVADAS.includes(primeraCarpeta) || (extension && !EXTENSIONES_PUBLICAS.includes(extension))) {
     return res.status(404).end();
