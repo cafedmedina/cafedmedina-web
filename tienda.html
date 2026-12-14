@@ -1479,9 +1479,10 @@
         </div>
 
         <div class="static-info">
-          <p><strong>Origen:</strong> Mistrató, Risaralda, Colombia</p>
+          <!-- Origen y productor cambian con el lote elegido (pestaña Productores del panel) -->
+          <p><strong>Origen:</strong> <span id="info-origen">Mistrató, Risaralda, Colombia</span></p>
           <p><strong>Variedad:</strong> 100% Arábica</p>
-          <p><strong>Productor:</strong> Ramón Medina</p>
+          <p><strong id="info-productor-titulo">Productor:</strong> <span id="info-productor">Ramón Medina</span></p>
         </div>
 
         <!-- Solo vendemos en grano: las recetas y la molienda están en su propia página -->
@@ -1750,6 +1751,31 @@
       return lotes[codigo];
     }
 
+    // Origen y productor del lote elegido. Sin lote (o sin datos) se queda lo que ya pone la página.
+    function actualizarProductorTienda(lote) {
+      const prods = lote && Array.isArray(lote.productoresInfo) ? lote.productoresInfo : [];
+      const origen = document.getElementById("info-origen");
+      const productor = document.getElementById("info-productor");
+      const titulo = document.getElementById("info-productor-titulo");
+      // Lo que pone la página de inicio se guarda una vez, para volver a ello al elegir un proceso sin lote
+      if (!origen.dataset.inicial) {
+        origen.dataset.inicial = origen.textContent;
+        productor.dataset.inicial = productor.textContent;
+      }
+      if (!prods.length) {
+        origen.textContent = origen.dataset.inicial;
+        productor.textContent = productor.dataset.inicial;
+        titulo.textContent = "Productor:";
+        return;
+      }
+      const lugares = [...new Set(prods.map(p => [p.municipio, p.departamento].filter(Boolean).join(", ")).filter(Boolean))];
+      if (lugares.length) document.getElementById("info-origen").textContent = `${lugares.join(" · ")}, Colombia`;
+      const nombres = prods.map(p => p.tipo === "familia" ? p.nombre : `${p.nombre} (productor aliado)`);
+      document.getElementById("info-productor-titulo").textContent = prods.length > 1 ? "Productores:" : "Productor:";
+      document.getElementById("info-productor").textContent =
+        nombres.length > 1 ? `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}` : nombres[0];
+    }
+
     function onLoteChange() {
       const lote = loteSeleccionado();
       const peso = document.getElementById("peso");
@@ -1763,6 +1789,7 @@
 
       // El recuadro de la bolsa en las fotos enseña los datos de este lote
       actualizarEtiquetaFoto(lote);
+      actualizarProductorTienda(lote);
 
       // Sin lote (proceso anunciado pero aún sin café): fuera los datos de lote y cata.
       document.querySelector(".lote-box").hidden = !lote;
@@ -1895,8 +1922,8 @@
       ctx.textAlign = "left";
 
       if (!d) {
-        letraQueCabe(ctx, "Próximo lote · Mistrató", 600, 26, 16, 462);
-        ctx.fillText("Próximo lote · Mistrató", 26, 125);
+        letraQueCabe(ctx, "Próximo lote", 600, 26, 16, 462);
+        ctx.fillText("Próximo lote", 26, 125);
         return;
       }
       dibujarValor(ctx, d.variedad, 26, 152, false);

@@ -260,6 +260,59 @@
       grid-column: 1 / -1;
     }
 
+    /* ---- Productores ---- */
+    .lote-productores, .prod-marcas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+    }
+    .lote-productores label, .prod-marcas label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0;
+      text-transform: none;
+      color: inherit;
+      cursor: pointer;
+    }
+    .lote-productores input, .prod-marcas input { width: 18px; height: 18px; margin: 0; }
+    .prod-etiqueta {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .6px;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(200,169,106,.45);
+      color: var(--gold-light);
+      margin-left: 8px;
+    }
+    .prod-foto {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .prod-foto img {
+      width: 84px;
+      height: 84px;
+      object-fit: cover;
+      border-radius: 50%;
+      border: 1px solid rgba(200,169,106,.4);
+      background: rgba(255,255,255,.04);
+    }
+    .prod-foto input[type="text"] { max-width: 300px; }
+    .prod-finca {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .prod-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+
     .save-bar {
       position: sticky;
       bottom: 0;
@@ -716,6 +769,7 @@
 
     <div class="tabs">
       <button class="tab-btn active" id="tab-btn-catalogo" onclick="cambiarTab('catalogo')">Catálogo y precios</button>
+      <button class="tab-btn" id="tab-btn-productores" onclick="cambiarTab('productores')">Productores</button>
       <button class="tab-btn" id="tab-btn-stock" onclick="cambiarTab('stock')">Stock</button>
       <button class="tab-btn" id="tab-btn-pedidos" onclick="cambiarTab('pedidos')">Pedidos</button>
       <button class="tab-btn" id="tab-btn-clientes" onclick="cambiarTab('clientes')">Clientes</button>
@@ -743,6 +797,24 @@
       <div class="git-hint">
         "Guardar catálogo" aplica el cambio al instante en toda la web (tienda, pasaporte, última cata…) y queda guardado de forma permanente: no hace falta subir nada a GitHub.
         "Descargar copia" es solo una copia de seguridad del catálogo.
+      </div>
+    </div>
+
+    <!-- ===================== PRODUCTORES ===================== -->
+    <div id="tab-productores" hidden>
+      <p class="subtitle">
+        Quién cultiva el café. Los productores <strong>activos</strong> salen en el Pasaporte, uno detrás de otro, y el
+        <strong>principal</strong> (tu padre) siempre el primero. <strong>Familia</strong> = la web habla de «nuestra familia»;
+        <strong>Aliado</strong> = la web dice «en colaboración con…». En cada lote (Catálogo y precios) eliges de qué productor es.
+        Se guarda al instante y no hace falta subir nada a GitHub.
+      </p>
+      <div class="toolbar">
+        <button class="btn" onclick="añadirProductor()">+ Añadir productor</button>
+      </div>
+      <div id="productores-container"></div>
+      <div class="save-bar">
+        <button class="btn" id="save-productores-btn" onclick="guardarProductores()">Guardar productores</button>
+        <span id="productores-feedback"></span>
       </div>
     </div>
 
@@ -919,17 +991,253 @@
 
     let lotes = {};
     let contadorNuevos = 0;
+    let productores = [];
+
+    // ---------------------------------------------------------------- PRODUCTORES ----------------------------------------------------------------
+    // Mismo id que calcula el servidor a partir del nombre («Ramón Medina» → «ramon-medina»)
+    function idDeNombre(texto) {
+      return String(texto || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+    }
+
+    function attr(v) {
+      return String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    }
+
+    // Casillas de productores dentro de cada lote
+    function checksProductoresLote(elegidos) {
+      if (!productores.length) return `<span class="subtitle" style="margin:0">Crea primero los productores en la pestaña «Productores».</span>`;
+      return productores.map(p => `
+        <label><input type="checkbox" value="${attr(p.id)}" ${elegidos.includes(p.id) ? "checked" : ""}>
+          ${attr(p.nombre)}${p.principal ? " (principal)" : ""} · ${p.tipo === "familia" ? "familia" : "aliado"}${p.activo ? "" : " · inactivo"}</label>`).join("");
+    }
+
+    // Tras guardar productores, se actualizan las casillas de los lotes sin perder lo que ya estaba marcado
+    function refrescarProductoresEnLotes() {
+      document.querySelectorAll(".lote-productores").forEach(caja => {
+        const marcados = Array.from(caja.querySelectorAll("input:checked")).map(c => c.value);
+        caja.innerHTML = checksProductoresLote(marcados);
+      });
+    }
+
+    async function cargarProductores() {
+      const cont = document.getElementById("productores-container");
+      cont.innerHTML = `<p class="subtitle">Cargando…</p>`;
+      try {
+        const r = await fetch("/api/productores-admin", { headers: { "x-admin-token": getToken() } });
+        if (!r.ok) throw new Error();
+        productores = await r.json();
+        renderProductores();
+      } catch (e) {
+        cont.innerHTML = `<p class="error-msg">No se pudieron cargar los productores.</p>`;
+      }
+    }
+
+    function renderProductores() {
+      const cont = document.getElementById("productores-container");
+      cont.innerHTML = productores.map((p, i) => `
+        <div class="lote-card prod-card" data-i="${i}">
+          <div class="lote-card-head">
+            <h2>${attr(p.nombre) || "Productor nuevo"}${p.principal ? '<span class="prod-etiqueta">Principal</span>' : ""}<span class="prod-etiqueta">${p.tipo === "familia" ? "Familia" : "Aliado"}</span>${p.activo ? "" : '<span class="prod-etiqueta">Inactivo</span>'}</h2>
+            <div class="prod-acciones">
+              ${i > 0 && !p.principal && !productores[i - 1].principal ? `<button class="btn-secondary btn btn-small" onclick="moverProductor(${i}, -1)" title="Subir">↑</button>` : ""}
+              ${i < productores.length - 1 && !p.principal ? `<button class="btn-secondary btn btn-small" onclick="moverProductor(${i}, 1)" title="Bajar">↓</button>` : ""}
+              ${p.principal ? "" : `<button class="btn-danger btn btn-small" onclick="eliminarProductor(${i})">Eliminar</button>`}
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label>Nombre</label>
+              <input data-p="nombre" type="text" maxlength="80" value="${attr(p.nombre)}" placeholder="Nombre y apellido">
+            </div>
+            <div class="field">
+              <label>Tipo</label>
+              <select data-p="tipo">
+                <option value="familia" ${p.tipo === "familia" ? "selected" : ""}>Familia Medina</option>
+                <option value="aliado" ${p.tipo !== "familia" ? "selected" : ""}>Productor aliado</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Frase bajo el nombre</label>
+              <input data-p="rol" type="text" maxlength="80" value="${attr(p.rol)}" placeholder="Productor de tercera generación.">
+            </div>
+            <div class="field">
+              <label>Municipio</label>
+              <input data-p="municipio" type="text" maxlength="60" value="${attr(p.municipio)}" placeholder="Mistrató">
+            </div>
+            <div class="field">
+              <label>Departamento</label>
+              <input data-p="departamento" type="text" maxlength="60" value="${attr(p.departamento)}" placeholder="Risaralda">
+            </div>
+            <div class="field">
+              <label>En la web</label>
+              <div class="prod-marcas">
+                <label><input type="radio" name="prod-principal" data-p="principal" ${p.principal ? "checked" : ""}> Principal (sale el primero)</label>
+                <label><input type="checkbox" data-p="activo" ${p.activo || p.principal ? "checked" : ""} ${p.principal ? "disabled" : ""}> Activo</label>
+              </div>
+            </div>
+
+            <div class="field full">
+              <label>Foto (en el Pasaporte sale arriba de su ficha, apaisada: mejor una foto horizontal)</label>
+              <div class="prod-foto">
+                <img src="${attr(p.foto) || "data:,"}" alt="" ${p.foto ? "" : 'style="visibility:hidden"'}>
+                <input type="file" accept="image/*" onchange="subirFotoProductor(${i}, this)">
+                <input data-p="foto" type="text" maxlength="200" value="${attr(p.foto)}" placeholder="o ruta: img/foto.jpg">
+                <span class="prod-foto-msg subtitle" style="margin:0"></span>
+              </div>
+            </div>
+
+            <div class="field full">
+              <label>Texto (sale en su ficha del Pasaporte)</label>
+              <textarea data-p="texto" maxlength="600" placeholder="Unas líneas sobre el productor y su finca.">${attr(p.texto)}</textarea>
+            </div>
+
+            <div class="field full">
+              <label>Fincas y altitud de cada una</label>
+              <div class="prod-fincas">
+                ${(p.fincas || []).map((f, j) => `
+                  <div class="prod-finca">
+                    <input data-f="nombre" type="text" maxlength="60" value="${attr(f.nombre)}" placeholder="Nombre de la finca">
+                    <input data-f="altitud" type="text" maxlength="40" value="${attr(f.altitud)}" placeholder="1.463 m s. n. m.">
+                    <button class="btn-secondary btn btn-small" onclick="quitarFinca(${i}, ${j})" title="Quitar finca">✕</button>
+                  </div>`).join("")}
+              </div>
+              <button class="btn-secondary btn btn-small" onclick="añadirFinca(${i})">+ Añadir finca</button>
+            </div>
+          </div>
+        </div>`).join("");
+    }
+
+    // Lee lo escrito en el formulario (para no perderlo al añadir fincas, mover, etc.)
+    function leerProductoresFormulario() {
+      document.querySelectorAll(".prod-card").forEach(card => {
+        const p = productores[Number(card.dataset.i)];
+        if (!p) return;
+        const v = (k) => card.querySelector(`[data-p="${k}"]`);
+        ["nombre", "tipo", "rol", "municipio", "departamento", "foto", "texto"].forEach(k => { p[k] = v(k).value.trim(); });
+        p.principal = v("principal").checked;
+        p.activo = v("activo").checked || p.principal;
+        p.fincas = Array.from(card.querySelectorAll(".prod-finca")).map(fila => ({
+          nombre: fila.querySelector('[data-f="nombre"]').value.trim(),
+          altitud: fila.querySelector('[data-f="altitud"]').value.trim()
+        }));
+      });
+    }
+
+    function añadirProductor() {
+      leerProductoresFormulario();
+      productores.push({ id: "", nombre: "", tipo: "aliado", principal: false, activo: false, rol: "", texto: "", foto: "", municipio: "", departamento: "", fincas: [{ nombre: "", altitud: "" }] });
+      renderProductores();
+    }
+
+    function eliminarProductor(i) {
+      leerProductoresFormulario();
+      if (!confirm(`¿Eliminar a «${productores[i].nombre || "este productor"}»? Al pulsar «Guardar productores» desaparece de la web. Si solo quieres ocultarlo, quita «Activo».`)) return;
+      productores.splice(i, 1);
+      renderProductores();
+    }
+
+    function moverProductor(i, paso) {
+      leerProductoresFormulario();
+      const j = i + paso;
+      if (j < 0 || j >= productores.length) return;
+      [productores[i], productores[j]] = [productores[j], productores[i]];
+      renderProductores();
+    }
+
+    function añadirFinca(i) {
+      leerProductoresFormulario();
+      productores[i].fincas = productores[i].fincas || [];
+      productores[i].fincas.push({ nombre: "", altitud: "" });
+      renderProductores();
+    }
+
+    function quitarFinca(i, j) {
+      leerProductoresFormulario();
+      productores[i].fincas.splice(j, 1);
+      renderProductores();
+    }
+
+    // Reduce la foto en el navegador (máx. 900 px, JPEG) y la sube al servidor
+    async function subirFotoProductor(i, input) {
+      leerProductoresFormulario();
+      const p = productores[i];
+      const card = input.closest(".prod-card");
+      const msg = card.querySelector(".prod-foto-msg");
+      const archivo = input.files && input.files[0];
+      if (!archivo) return;
+      if (!p.id) p.id = idDeNombre(p.nombre);
+      if (!p.id) { alert("Escribe primero el nombre del productor."); input.value = ""; return; }
+      msg.textContent = "Subiendo…";
+      try {
+        const bitmap = await createImageBitmap(archivo);
+        const escala = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height));
+        const lienzo = document.createElement("canvas");
+        lienzo.width = Math.round(bitmap.width * escala);
+        lienzo.height = Math.round(bitmap.height * escala);
+        lienzo.getContext("2d").drawImage(bitmap, 0, 0, lienzo.width, lienzo.height);
+        let calidad = 0.85, imagen = lienzo.toDataURL("image/jpeg", calidad);
+        while (imagen.length > 900000 && calidad > 0.4) { calidad -= 0.1; imagen = lienzo.toDataURL("image/jpeg", calidad); }
+        const r = await fetch(`/api/productores/${encodeURIComponent(p.id)}/foto`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-admin-token": getToken() },
+          body: JSON.stringify({ imagen })
+        });
+        const datos = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(datos.error || "No se pudo subir la foto");
+        p.foto = datos.foto;
+        card.querySelector('[data-p="foto"]').value = datos.foto;
+        const img = card.querySelector(".prod-foto img");
+        img.src = datos.foto;
+        img.style.visibility = "";
+        msg.textContent = "Foto subida. Pulsa «Guardar productores» para que salga en la web.";
+      } catch (e) {
+        msg.textContent = e.message || "No se pudo subir la foto.";
+      } finally {
+        input.value = "";
+      }
+    }
+
+    async function guardarProductores() {
+      leerProductoresFormulario();
+      const feedback = document.getElementById("productores-feedback");
+      const btn = document.getElementById("save-productores-btn");
+      btn.disabled = true;
+      feedback.className = "";
+      feedback.textContent = "Guardando…";
+      try {
+        const r = await fetch("/api/productores", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "x-admin-token": getToken() },
+          body: JSON.stringify({ productores })
+        });
+        const datos = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(datos.error || "No se pudo guardar");
+        productores = datos.productores;
+        renderProductores();
+        refrescarProductoresEnLotes();
+        feedback.className = "success-msg";
+        feedback.textContent = "Guardado. Ya se ve en la web.";
+      } catch (e) {
+        feedback.className = "error-msg";
+        feedback.textContent = e.message || "No se pudieron guardar los productores.";
+      } finally {
+        btn.disabled = false;
+      }
+    }
 
     function getToken() {
       return sessionStorage.getItem("adminToken") || "";
     }
 
     function cambiarTab(nombre) {
-      ["catalogo", "stock", "pedidos", "clientes", "interesados", "profesionales", "tienda", "envio", "movimientos"].forEach(t => {
+      ["catalogo", "productores", "stock", "pedidos", "clientes", "interesados", "profesionales", "tienda", "envio", "movimientos"].forEach(t => {
         document.getElementById(`tab-${t}`).hidden = (t !== nombre);
         document.getElementById(`tab-btn-${t}`).classList.toggle("active", t === nombre);
       });
 
+      if (nombre === "productores") cargarProductores();
       if (nombre === "pedidos") cargarPedidos();
       if (nombre === "clientes") cargarClientes();
       if (nombre === "interesados") cargarInteresados();
@@ -975,6 +1283,11 @@
 
       if (!response.ok) throw new Error("No se pudo cargar el inventario");
       lotes = await response.json();
+      // Productores para elegir en cada lote (si fallan, el lote se queda con el principal)
+      try {
+        const rp = await fetch("/api/productores-admin", { headers: { "x-admin-token": getToken() } });
+        if (rp.ok) productores = await rp.json();
+      } catch (e) {}
       renderLotes();
       renderStock();
     }
@@ -1018,6 +1331,8 @@
         tueste: "",
         lugarTueste: "",
         lugarEmpaque: "",
+        lugarBeneficio: "",
+        productores: [],
         etiquetaProceso: "",
         etiquetaNotas: "",
         perfil: "",
@@ -1094,6 +1409,16 @@
               <div class="field">
                 <label>Altitud de este lote (la del SICA)</label>
                 <input data-field="altitud" type="text" maxlength="60" value="${String(lote.altitud || "").replace(/"/g, "&quot;")}" placeholder="1.463 m s. n. m.">
+              </div>
+
+              <div class="field full">
+                <label>Productor(es) de este lote — si no marcas ninguno, es del productor principal</label>
+                <div class="lote-productores" data-elegidos="${(lote.productores || []).join(",")}">${checksProductoresLote(lote.productores || [])}</div>
+              </div>
+
+              <div class="field">
+                <label>Dónde se hace el beneficio (despulpado, fermentación y secado) — vacío = no se indica</label>
+                <input data-field="lugarBeneficio" type="text" maxlength="120" value="${String(lote.lugarBeneficio || "").replace(/"/g, "&quot;")}" placeholder="Planta de nuestra familia · La Estrella">
               </div>
 
               <div class="field">
@@ -1215,6 +1540,8 @@
           tueste: card.querySelector('[data-field="tueste"]').value,
           lugarTueste: card.querySelector('[data-field="lugarTueste"]').value.trim(),
           lugarEmpaque: card.querySelector('[data-field="lugarEmpaque"]').value.trim(),
+          lugarBeneficio: card.querySelector('[data-field="lugarBeneficio"]').value.trim(),
+          productores: Array.from(card.querySelectorAll('.lote-productores input[type="checkbox"]:checked')).map(c => c.value),
           etiquetaProceso: card.querySelector('[data-field="etiquetaProceso"]').value.trim(),
           etiquetaNotas: card.querySelector('[data-field="etiquetaNotas"]').value.trim(),
           perfil: card.querySelector('[data-field="perfil"]').value.trim(),
@@ -2655,6 +2982,7 @@
         const backup = {
           generadoEn: new Date().toISOString(),
           lotes,
+          productores,
           pedidos,
           movimientos
         };

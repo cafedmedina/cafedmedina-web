@@ -37,6 +37,54 @@
    MAPA PRODUCTOR - PASAPORTE
 ===================================================== */
 
+/* Serie de productores (los activos del panel; con uno solo se ve igual que una ficha) */
+.productores-serie { min-width: 0; display: flex; flex-direction: column; }
+.productores-pista {
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  flex: 1;
+}
+.productores-pista::-webkit-scrollbar { display: none; }
+.productores-pista > .producer-card { flex: 0 0 100%; scroll-snap-align: start; }
+.productores-nav {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+  color: rgba(255,255,255,.75);
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+.productores-nav[hidden] { display: none; }
+.productores-nav button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(226,196,125,.5);
+  background: rgba(0,0,0,.25);
+  color: var(--gold-light);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.productores-nav button:hover { background: rgba(226,196,125,.15); }
+.productor-aliado {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(226,196,125,.45);
+  color: var(--gold-light);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
 .producer-map-box {
   margin-top: 10px;
 }
@@ -785,7 +833,11 @@ section.exclusive { background: var(--dark); }
             </div>
             <div class="passport-body">
 
-                <article class="producer-card reveal-left">
+                <!-- Productores activos del panel (pestaña Productores), el principal siempre el primero.
+                     Lo de dentro es lo que se ve si no carga /api/productores. -->
+                <div class="productores-serie reveal-left" id="productores-serie">
+                <div class="productores-pista" id="productores-pista">
+                <article class="producer-card">
   <div class="producer-photo">
     <img src="img/ramon-medina.jpg" alt="Ramón Medina, productor de AURINEGRA">
   </div>
@@ -815,7 +867,7 @@ section.exclusive { background: var(--dark); }
 
       <div>
         <strong>Altitud</strong>
-        <span>Aprox. 1.550 m s. n. m.</span>
+        <span>A partir de 1.400 m s. n. m.</span>
       </div>
     </div>
 
@@ -834,6 +886,13 @@ section.exclusive { background: var(--dark); }
     </div>
   </div>
 </article>
+                </div>
+                <div class="productores-nav" id="productores-nav" hidden>
+                    <button type="button" onclick="moverProductores(-1)" aria-label="Productor anterior">‹</button>
+                    <span id="productores-cuenta">1 / 1</span>
+                    <button type="button" onclick="moverProductores(1)" aria-label="Productor siguiente">›</button>
+                </div>
+                </div>
 
                 <article class="sensorial-card reveal-right">
                     <h2>Perfil sensorial</h2>
@@ -881,7 +940,7 @@ section.exclusive { background: var(--dark); }
         <h3>Fincas</h3>
       </div>
       <div class="flip-back">
-        <p>La Estrella y El Tango, fincas familiares ubicadas en Mistrató, Risaralda.</p>
+        <p id="flip-fincas">La Estrella y El Tango, las fincas de nuestra familia en Mistrató, Risaralda, donde nació AURINEGRA.</p>
       </div>
     </div>
   </article>
@@ -893,7 +952,7 @@ section.exclusive { background: var(--dark); }
       </div>
       <div class="flip-back">
         <p>
-          Cultivado a aprox. 1.550 m s. n. m., una altitud ideal para café arábica de especialidad.
+          Cultivado a partir de 1.400 m s. n. m., una altitud ideal para café arábica de especialidad.
           La maduración lenta del grano favorece el dulzor natural, una acidez elegante
           y mayor complejidad aromática en taza.
         </p>
@@ -908,7 +967,7 @@ section.exclusive { background: var(--dark); }
       </div>
       <div class="flip-back">
         <p>
-          Cultivamos variedades arábicas como Colombia, F6, Castillo Zona Centro y Cenicafé 1, seleccionadas por su adaptación al origen y su resistencia a la roya,
+          Trabajamos variedades arábicas como Colombia, F6, Castillo Zona Centro y Cenicafé 1, seleccionadas por su adaptación al origen y su resistencia a la roya,
            a partir de semillas certificadas por CENICAFÉ.
         </p>
       </div>
@@ -922,8 +981,8 @@ section.exclusive { background: var(--dark); }
       </div>
       <div class="flip-back">
         <p>
-          Tres generaciones de caficultores han trabajado esta tierra con esfuerzo, tradición y orgullo. 
-          Hoy seguimos cuidando ese legado familiar en cada cosecha.
+          Tres generaciones de caficultores de la familia Medina en Mistrató desde los años 30.
+          La cuarta lleva su café a España, y la quinta ya crece entre cafetales.
         </p>
       </div>
     </div>
@@ -948,9 +1007,11 @@ section.exclusive { background: var(--dark); }
                     Fincas familiares
                 </div>
                 <h2>El café empieza en la tierra</h2>
-                <p>AURINEGRA nace en fincas propias, donde el cultivo se trabaja con selección manual, respeto por la tierra
+                <p>AURINEGRA nace en las fincas de nuestra familia, donde el cultivo se trabaja con selección manual, respeto por la tierra
                      y cuidado en cada etapa.
                 </p>
+                <!-- Solo se ve si en el panel hay algún productor aliado activo -->
+                <p id="linea-aliados" hidden>Hoy también compartimos este cuidado con caficultores aliados de la zona, con quienes trabajamos en colaboración cada lote.</p>
                 <p>Cada cosecha puede presentar matices diferentes según el clima, el proceso, la variedad y el punto de maduración de las cerezas.</p>
                 <a href="index.html#historia" class="btn">
                     Conocer nuestra historia
@@ -986,8 +1047,8 @@ section.exclusive { background: var(--dark); }
                     <span class="trace-num">2</span>
                     <svg class="trace-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M4 40l14-22 8 12 6-8 12 18z"/><path d="M14 24l4 3 4-3"/></svg>
                     <h3>Cultivo</h3>
-                    <p id="tr-cultivo-texto">Fincas familiares en Mistrató (Risaralda), trabajadas por tres generaciones de caficultores.</p>
-                    <span class="trace-dato" id="tr-altitud">Aprox. 1.550 m s. n. m.</span>
+                    <p id="tr-cultivo-texto">Fincas cafeteras de montaña del Eje Cafetero colombiano, donde nació AURINEGRA con el café de nuestra familia.</p>
+                    <span class="trace-dato" id="tr-altitud">A partir de 1.400 m s. n. m.</span>
                 </li>
                 <li class="trace-step">
                     <span class="trace-num">3</span>
@@ -1000,7 +1061,7 @@ section.exclusive { background: var(--dark); }
                     <span class="trace-num">4</span>
                     <svg class="trace-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6c8 10 13 17 13 23a13 13 0 0 1-26 0c0-6 5-13 13-23z"/><path d="M18 31a6 6 0 0 0 6 6"/></svg>
                     <h3>Beneficio</h3>
-                    <p>Despulpado y fermentación controlada. El proceso marca el perfil de la taza: lavado, honey o natural.</p>
+                    <p id="tr-beneficio-texto">Despulpado y fermentación controlada. El proceso marca el perfil de la taza: lavado, honey o natural.</p>
                     <span class="trace-dato" id="tr-proceso">Proceso según el lote</span>
                 </li>
                 <li class="trace-step">
@@ -1239,7 +1300,7 @@ section.exclusive { background: var(--dark); }
 
   // ---- Del cultivo al empaque: datos reales del lote en venta (el más reciente catado) ----
   // Textos generales de cada paso (se recuperan al cambiar a un lote al que le falte algún dato)
-  const RECORRIDO_IDS = ["tr-semilla-texto", "tr-variedad", "tr-cultivo-texto", "tr-altitud", "tr-cosecha", "tr-proceso", "tr-tueste", "tr-tueste-texto", "tr-cata", "tr-empaque-texto"];
+  const RECORRIDO_IDS = ["tr-semilla-texto", "tr-variedad", "tr-cultivo-texto", "tr-altitud", "tr-cosecha", "tr-proceso", "tr-beneficio-texto", "tr-tueste", "tr-tueste-texto", "tr-cata", "tr-empaque-texto"];
   const RECORRIDO_GENERAL = {};
   RECORRIDO_IDS.forEach(id => { RECORRIDO_GENERAL[id] = document.getElementById(id).textContent; });
   let lotesRecorrido = {};
@@ -1276,6 +1337,105 @@ section.exclusive { background: var(--dark); }
     return lista.length > 1 ? `${lista.slice(0, -1).join(", ")} y ${lista[lista.length - 1]}` : (lista[0] || "");
   }
 
+  // Quién cultiva el lote: si es de la familia se dice «nuestra familia»; si es de un aliado, «en colaboración»
+  function lugarProductor(p) {
+    return [p.municipio, p.departamento].filter(Boolean).join(" (") + (p.municipio && p.departamento ? ")" : "");
+  }
+  function textoCultivoLote(lote, fincas) {
+    const prods = Array.isArray(lote.productoresInfo) ? lote.productoresInfo : [];
+    const familia = prods.filter(p => p.tipo === "familia");
+    const aliados = prods.filter(p => p.tipo !== "familia");
+    const enFincas = fincas.length === 1 ? ` en la finca ${fincas[0]}` : fincas.length > 1 ? ` en las fincas ${unirLista(fincas)}` : "";
+    const lugares = [...new Set(prods.map(lugarProductor).filter(Boolean))];
+    const enLugar = lugares.length ? `, en ${unirLista(lugares)}` : "";
+    if (familia.length && !aliados.length) {
+      return `Este lote lo cultiva nuestra familia${enFincas}${enLugar}.`;
+    }
+    if (aliados.length && !familia.length) {
+      const nombres = unirLista(aliados.map(p => p.nombre));
+      return `Este lote lo cultiva${aliados.length > 1 ? "n" : ""} ${nombres}, ${aliados.length > 1 ? "productores aliados" : "productor aliado"}${enFincas}${enLugar}. Lo trabajamos en colaboración.`;
+    }
+    if (familia.length && aliados.length) {
+      return `Lote compartido entre nuestra familia y ${unirLista(aliados.map(p => p.nombre))}, en colaboración${enFincas}${enLugar}.`;
+    }
+    return fincas.length ? `Este lote sale${enFincas}.` : "";
+  }
+
+  // ---- Productores: los activos del panel, uno detrás de otro (el principal primero) ----
+  function tarjetaProductor(p) {
+    const fincas = (p.fincas || []).filter(f => f.nombre);
+    const lugar = [p.municipio, p.departamento].filter(Boolean).join(", ");
+    const mapa = [p.municipio, p.departamento, "Colombia"].filter(Boolean).join(",");
+    const fincasHtml = fincas.map(f => textoSeguro(f.nombre) + (f.altitud ? ` · ${textoSeguro(f.altitud)}` : "")).join("<br>");
+    const rol = p.rol;   // los aliados ya llevan su etiqueta «Productor aliado · en colaboración»
+    return `
+      <article class="producer-card">
+        ${p.foto ? `<div class="producer-photo"><img src="${textoSeguro(p.foto)}" alt="${textoSeguro(p.nombre)}, productor de AURINEGRA" loading="lazy"></div>` : ""}
+        <div class="producer-info">
+          ${p.tipo === "familia" ? "" : `<span class="productor-aliado">Productor aliado · en colaboración</span>`}
+          <h2>${textoSeguro(p.nombre)}</h2>
+          ${rol ? `<p><strong>${textoSeguro(rol)}</strong></p>` : ""}
+          ${p.texto ? `<p>${textoSeguro(p.texto)}</p>` : ""}
+          <div class="mini-lines">
+            ${lugar ? `<div><strong>Origen</strong><span>${textoSeguro(lugar)}</span></div>` : ""}
+            ${fincas.length ? `<div><strong>${fincas.length > 1 ? "Fincas" : "Finca"}</strong><span>${fincasHtml}</span></div>` : ""}
+          </div>
+          ${p.municipio ? `
+          <div class="producer-map-box">
+            <h3>Ubicación</h3>
+            <div class="producer-map">
+              <iframe src="https://www.google.com/maps?q=${encodeURIComponent(mapa)}&output=embed"
+                title="Ubicación de ${textoSeguro(p.nombre)}, ${textoSeguro(lugar)}" loading="lazy" allowfullscreen
+                referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+          </div>` : ""}
+        </div>
+      </article>`;
+  }
+
+  function moverProductores(paso) {
+    const pista = document.getElementById("productores-pista");
+    pista.scrollBy({ left: paso * pista.clientWidth, behavior: "smooth" });
+  }
+
+  (async function mostrarProductores() {
+    let lista = [];
+    try {
+      const r = await fetch("/api/productores");
+      if (r.ok) lista = await r.json();
+    } catch (e) {
+      return; // sin conexión: se queda la ficha fija
+    }
+    if (!Array.isArray(lista) || !lista.length) return;
+
+    const pista = document.getElementById("productores-pista");
+    pista.innerHTML = lista.map(tarjetaProductor).join("");
+    const nav = document.getElementById("productores-nav");
+    const cuenta = document.getElementById("productores-cuenta");
+    nav.hidden = lista.length < 2;
+    pista.addEventListener("scroll", () => {
+      const i = Math.round(pista.scrollLeft / Math.max(1, pista.clientWidth));
+      cuenta.textContent = `${Math.min(lista.length, i + 1)} / ${lista.length}`;
+    }, { passive: true });
+    cuenta.textContent = `1 / ${lista.length}`;
+
+    // Tarjeta «Fincas»: las de la familia y, si hay, las de los aliados
+    const familia = lista.filter(p => p.tipo === "familia");
+    const aliados = lista.filter(p => p.tipo !== "familia");
+    const nombresFincas = (ps) => unirLista(ps.flatMap(p => (p.fincas || []).map(f => f.nombre).filter(Boolean)));
+    const lugares = (ps) => unirLista([...new Set(ps.map(p => [p.municipio, p.departamento].filter(Boolean).join(", ")).filter(Boolean))]);
+    const partes = [];
+    if (familia.length && nombresFincas(familia)) {
+      partes.push(`${nombresFincas(familia)}, las fincas de nuestra familia${lugares(familia) ? " en " + lugares(familia) : ""}, donde nació AURINEGRA.`);
+    }
+    if (aliados.length) {
+      const fa = nombresFincas(aliados);
+      partes.push(`En colaboración, también trabajamos con ${unirLista(aliados.map(p => p.nombre))}${fa ? " (" + (aliados.flatMap(p => p.fincas || []).filter(f => f.nombre).length > 1 ? "fincas " : "finca ") + fa + ")" : ""}${lugares(aliados) ? ", en " + lugares(aliados) : ""}.`);
+      document.getElementById("linea-aliados").hidden = false;
+    }
+    if (partes.length) document.getElementById("flip-fincas").textContent = partes.join(" ");
+  })();
+
   function mostrarRecorrido(codigo) {
     const lote = lotesRecorrido[codigo];
     if (!lote) return;
@@ -1297,17 +1457,14 @@ section.exclusive { background: var(--dark); }
         poner("tr-variedad", `Blend de ${variedades.length} variedades`);
         poner("tr-semilla-texto", `Este lote es un blend de las variedades ${unirLista(variedades)}, de semilla certificada por CENICAFÉ y adaptada al origen.`);
       }
-      if (fincas.length === 1) {
-        poner("tr-cultivo-texto", `Este lote sale de la finca ${fincas[0]}, en Mistrató (Risaralda), trabajada por tres generaciones de caficultores.`);
-      } else if (fincas.length > 1) {
-        poner("tr-cultivo-texto", `Este lote sale de las fincas ${unirLista(fincas)}, en Mistrató (Risaralda), trabajadas por tres generaciones de caficultores.`);
-      }
+      poner("tr-cultivo-texto", textoCultivoLote(lote, fincas));
       poner("tr-altitud", lote.altitud);
       poner("tr-cosecha", lote.cosecha && `Cosecha ${lote.cosecha.toLowerCase()}`);
       poner("tr-proceso", lote.proceso);
       const tueste = String(lote.tueste || "").replace(/-/g, " ");
       poner("tr-tueste", tueste && `Tueste ${tueste}${lote.fechaTueste ? " · " + lote.fechaTueste : ""}`);
       // Dónde se tuesta y se empaca: lo decide la dueña en el admin, lote a lote (vacío = texto general)
+      poner("tr-beneficio-texto", lote.lugarBeneficio && `Beneficio en ${lote.lugarBeneficio}: despulpado y fermentación controlada. El proceso marca el perfil de la taza.`);
       poner("tr-tueste-texto", lote.lugarTueste && `Tostado en ${lote.lugarTueste}, con un perfil pensado para este lote.`);
       poner("tr-empaque-texto", lote.lugarEmpaque && `Empacado en ${lote.lugarEmpaque}, en bolsa con válvula desgasificadora y cierre zip, para conservar todo su aroma.`);
       if (Number(lote.puntaje) > 0) {

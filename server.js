@@ -94,6 +94,8 @@ app.post("/webhook/stripe", express.raw({ type: "application/json" }), async (re
 
 //-------------------------------------------------------------------------------------------------CIERRA - WEBHOOK DE STRIPE--------------------------------------------------------------------------------------------//
 
+// La foto de un productor se sube desde el panel ya reducida (JPEG de ~900 px): necesita más que los 100 KB por defecto.
+app.use("/api/productores", express.json({ limit: "1mb" }));
 app.use(express.json());
 
 //-------------------------------------------------------------------------------------------------ABRE - CATÁLOGO (PRECIOS Y FICHAS, VIVE EN GIT)--------------------------------------------------------------------------------------------//
@@ -247,6 +249,12 @@ app.put("/api/catalogo", requiereAdmin, async (req, res) => {
       // Textos cortos del recuadro de la bolsa en las fotos de la tienda (los escribe ella en el panel)
       lote.etiquetaProceso = String(lote.etiquetaProceso || "").trim().replace(/\s+/g, " ").slice(0, 18);
       lote.etiquetaNotas = String(lote.etiquetaNotas || "").trim().replace(/\s+/g, " ").slice(0, 60);
+      // Dónde se hace el beneficio (despulpado, fermentación, secado) de este lote. Vacío = no se indica.
+      lote.lugarBeneficio = String(lote.lugarBeneficio || "").trim().replace(/\s+/g, " ").slice(0, 120);
+      // Productor(es) de este lote (ids de la pestaña Productores). Vacío = el productor principal.
+      lote.productores = Array.isArray(lote.productores)
+        ? [...new Set(lote.productores.map(id => String(id || "").trim().toLowerCase()).filter(id => /^[a-z0-9-]{1,60}$/.test(id)))].slice(0, 10)
+        : [];
 
       lote.codigo = codigo;
     }
@@ -271,6 +279,180 @@ app.put("/api/catalogo", requiereAdmin, async (req, res) => {
 });
 
 //-------------------------------------------------------------------------------------------------CIERRA - CATÁLOGO--------------------------------------------------------------------------------------------//
+
+//-------------------------------------------------------------------------------------------------ABRE - PRODUCTORES--------------------------------------------------------------------------------------------//
+
+// Productores de AURINEGRA (pestaña «Productores» del panel). Viven en Redis ("productores").
+// tipo "familia" = la familia Medina (la web habla de «nuestra familia»); "aliado" = caficultor que colabora
+// (la web dice «en colaboración con…»). El principal (Ramón Medina) sale siempre el primero.
+// Solo los activos se ven en la web. Cada lote elige sus productores; si no elige ninguno, es del principal.
+const TIPOS_PRODUCTOR = ["familia", "aliado"];
+const PRODUCTORES_DEFECTO = [{
+  id: "ramon-medina",
+  nombre: "Ramón Medina",
+  tipo: "familia",
+  principal: true,
+  activo: true,
+  rol: "Productor de tercera generación.",
+  texto: "Detrás de cada cosecha está el trabajo de muchas familias locales, el esfuerzo de mi familia en nuestras fincas y una historia cafetera que seguimos cuidando con orgullo.",
+  foto: "img/ramon-medina.jpg",
+  municipio: "Mistrató",
+  departamento: "Risaralda",
+  fincas: [
+    { nombre: "La Estrella", altitud: "1.463 m s. n. m." },
+    { nombre: "El Tango", altitud: "" }
+  ]
+}];
+
+function textoCorto(valor, max) {
+  return String(valor == null ? "" : valor).trim().replace(/\s+/g, " ").slice(0, max);
+}
+
+function idProductor(texto) {
+  return String(texto || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+}
+
+// Foto: una imagen de la web (img/…) o la subida desde el panel (/api/productores/<id>/foto?v=…)
+function fotoProductorValida(foto) {
+  const f = String(foto || "").trim();
+  if (!f) return "";
+  if (/^img\/[A-Za-z0-9 _\-./]+\.(jpe?g|png|webp)$/i.test(f) && !f.includes("..")) return f;
+  if (/^\/api\/productores\/[a-z0-9-]{1,60}\/foto(\?v=\d{1,15})?$/.test(f)) return f;
+  return null;
+}
+
+// Ordena: el principal primero y después en el orden del panel
+function ordenarProductores(lista) {
+  return [...lista].sort((a, b) => (b.principal ? 1 : 0) - (a.principal ? 1 : 0));
+}
+
+function normalizarProductores(entrada) {
+  if (!Array.isArray(entrada) || entrada.length === 0 || entrada.length > 30) {
+    throw new Error("La lista de productores no es válida (entre 1 y 30).");
+  }
+  const usados = new Set();
+  const lista = entrada.map((p, i) => {
+    const nombre = textoCorto(p && p.nombre, 80);
+    if (!nombre) throw new Error(`Al productor nº ${i + 1} le falta el nombre.`);
+    let id = idProductor(p.id) || idProductor(nombre) || `productor-${i + 1}`;
+    while (usados.has(id)) id = `${id}-${i + 1}`;
+    usados.add(id);
+    const foto = fotoProductorValida(p.foto);
+    if (foto === null) throw new Error(`La foto de «${nombre}» no es válida: súbela con el botón o escribe una ruta tipo img/foto.jpg.`);
+    const fincas = (Array.isArray(p.fincas) ? p.fincas : [])
+      .map(f => ({ nombre: textoCorto(f && f.nombre, 60), altitud: textoCorto(f && f.altitud, 40) }))
+      .filter(f => f.nombre)
+      .slice(0, 10);
+    return {
+      id,
+      nombre,
+      tipo: TIPOS_PRODUCTOR.includes(p.tipo) ? p.tipo : "aliado",
+      principal: Boolean(p.principal),
+      activo: p.activo !== false,
+      rol: textoCorto(p.rol, 80),
+      texto: textoCorto(p.texto, 600),
+      foto,
+      municipio: textoCorto(p.municipio, 60),
+      departamento: textoCorto(p.departamento, 60),
+      fincas
+    };
+  });
+  // Un solo principal: el primero marcado (si no hay ninguno, el primero de la lista)
+  const iPrincipal = Math.max(0, lista.findIndex(p => p.principal));
+  lista.forEach((p, i) => { p.principal = i === iPrincipal; });
+  lista[iPrincipal].activo = true; // el principal siempre se ve
+  return ordenarProductores(lista);
+}
+
+async function leerProductores() {
+  try {
+    const guardados = await redisGet("productores", null);
+    if (Array.isArray(guardados) && guardados.length) return ordenarProductores(guardados);
+  } catch (error) {
+    console.error("No se pudieron leer los productores de Redis, se usan los de por defecto:", error);
+  }
+  return PRODUCTORES_DEFECTO;
+}
+
+// Lo que la web necesita saber del productor o productores de un lote (sin texto largo ni foto)
+function productoresDelLote(lote, productores) {
+  const ids = Array.isArray(lote.productores) ? lote.productores : [];
+  let elegidos = ids.map(id => productores.find(p => p.id === id)).filter(Boolean);
+  if (!elegidos.length) elegidos = productores.filter(p => p.principal).slice(0, 1);
+  return elegidos.map(p => ({ id: p.id, nombre: p.nombre, tipo: p.tipo, municipio: p.municipio, departamento: p.departamento }));
+}
+
+// Público: productores activos, el principal primero
+app.get("/api/productores", async (req, res) => {
+  try {
+    res.json((await leerProductores()).filter(p => p.activo));
+  } catch (error) {
+    console.error(error);
+    res.json(PRODUCTORES_DEFECTO);
+  }
+});
+
+app.get("/api/productores-admin", requiereAdmin, async (req, res) => {
+  try {
+    res.json(await leerProductores());
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudieron leer los productores" });
+  }
+});
+
+app.put("/api/productores", requiereAdmin, async (req, res) => {
+  let productores;
+  try {
+    productores = normalizarProductores(req.body && req.body.productores);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  try {
+    await redisSet("productores", productores);
+    res.json({ success: true, productores });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudieron guardar los productores" });
+  }
+});
+
+// Foto subida desde el panel (ya reducida a JPEG en el navegador). Se guarda en Redis, no en el disco
+// (Render borra el disco al reiniciar).
+app.post("/api/productores/:id/foto", requiereAdmin, async (req, res) => {
+  try {
+    const id = idProductor(req.params.id);
+    const imagen = String((req.body && req.body.imagen) || "");
+    const m = imagen.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+    if (!id || !m) return res.status(400).json({ error: "Imagen no válida (tiene que ser JPEG)." });
+    if (Buffer.from(m[1], "base64").length > 700 * 1024) {
+      return res.status(400).json({ error: "La foto es demasiado grande." });
+    }
+    await redisSet(`productor_foto:${id}`, m[1]);
+    res.json({ success: true, foto: `/api/productores/${id}/foto?v=${Date.now()}` });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo guardar la foto" });
+  }
+});
+
+app.get("/api/productores/:id/foto", async (req, res) => {
+  try {
+    const id = idProductor(req.params.id);
+    const base64 = id ? await redisGet(`productor_foto:${id}`, null) : null;
+    if (!base64 || typeof base64 !== "string") return res.status(404).end();
+    res.setHeader("Content-Type", "image/jpeg");
+    // La dirección cambia (?v=…) cada vez que se sube otra foto: se puede guardar en caché mucho tiempo
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.send(Buffer.from(base64, "base64"));
+  } catch (error) {
+    console.error(error);
+    res.status(500).end();
+  }
+});
+
+//-------------------------------------------------------------------------------------------------CIERRA - PRODUCTORES--------------------------------------------------------------------------------------------//
 
 //-------------------------------------------------------------------------------------------------ABRE - PUBLICACIÓN EN TIENDA (QUÉ PROCESOS Y FORMATOS SE VEN)--------------------------------------------------------------------------------------------//
 
@@ -605,6 +787,7 @@ async function construirLotesConStock() {
 app.get("/api/lotes", async (req, res) => {
   try {
     const lotesCompletos = await construirLotesConStock();
+    const productores = await leerProductores();
     const lotes = {};
 
     for (const codigo of Object.keys(lotesCompletos)) {
@@ -616,7 +799,7 @@ app.get("/api/lotes", async (req, res) => {
         stockPublico[peso] = stock[peso].disponible;
       }
 
-      lotes[codigo] = { ...resto, stock: stockPublico };
+      lotes[codigo] = { ...resto, stock: stockPublico, productoresInfo: productoresDelLote(resto, productores) };
     }
 
     res.json(lotes);
@@ -723,7 +906,7 @@ app.post("/api/acceso", async (req, res) => {
     const lote = await loteDeCodigoAcceso(req, res);
     if (!lote) return;
     const { codigoAcceso, precios, ...publico } = lote;
-    res.json({ ...publico, fichaCata: fs.existsSync(rutaFichaCata(lote.codigo)) });
+    res.json({ ...publico, fichaCata: fs.existsSync(rutaFichaCata(lote.codigo)), productoresInfo: productoresDelLote(lote, await leerProductores()) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo comprobar el código" });

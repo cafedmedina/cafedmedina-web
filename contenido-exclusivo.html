@@ -258,10 +258,16 @@
       const lista = (t) => String(t || "").split(/\s*(?:,|;|\/|·|\+|\s+y\s+)\s*/i).map(s => s.trim()).filter(Boolean);
       const unir = (l) => l.length > 1 ? `${l.slice(0, -1).join(", ")} y ${l[l.length - 1]}` : (l[0] || "");
       const fincas = lista(lote.finca), variedades = lista(lote.variedad);
+      // Productor(es) del lote: los aliados se marcan como tales (colaboración)
+      const prods = Array.isArray(lote.productoresInfo) ? lote.productoresInfo : [];
+      añadirDato(datos, prods.length > 1 ? "Productores" : "Productor",
+        unir(prods.map(p => p.tipo === "familia" ? p.nombre : `${p.nombre} (productor aliado)`)));
+      añadirDato(datos, "Origen", unir([...new Set(prods.map(p => [p.municipio, p.departamento].filter(Boolean).join(", ")).filter(Boolean))]));
       añadirDato(datos, fincas.length > 1 ? "Fincas" : "Finca", unir(fincas));
       añadirDato(datos, variedades.length > 1 ? "Variedades" : "Variedad", unir(variedades));
       añadirDato(datos, "Altitud", lote.altitud);
       añadirDato(datos, "Proceso", lote.proceso);
+      añadirDato(datos, "Beneficio", lote.lugarBeneficio);
       añadirDato(datos, "Cosecha", lote.cosecha);
       añadirDato(datos, "Fecha de tueste", lote.fechaTueste);
       añadirDato(datos, "Tueste", TUESTES[lote.tueste] || lote.tueste);
