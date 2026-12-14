@@ -803,7 +803,27 @@ section.exclusive { background: var(--dark); }
     header { padding-left: 3% !important; padding-right: 3% !important; gap: 14px !important; }
   }
 </style>
-</head>
+<style id="estilo-comun-pie">
+/* Mismo pie en todas las páginas */
+html body footer{padding:0 !important;margin:0 !important;background:#11100f !important}
+html body footer .footer-legal{display:flex !important;justify-content:center !important;align-items:center !important;flex-wrap:wrap !important;gap:12px 28px !important;padding:24px 20px !important;margin:0 !important;background:#11100f !important;color:#f5f1e8 !important;font-family:'Lato',Arial,sans-serif !important;font-size:14px !important;line-height:1.5 !important;text-align:center !important}
+html body footer .footer-legal span{color:#f5f1e8 !important}
+html body footer .footer-legal a{color:#e2c47d !important;font-weight:600 !important;font-size:14px !important;text-decoration:none !important}
+html body footer .footer-legal a:hover{color:#fff !important}
+@media(max-width:850px){html body footer .footer-legal{flex-direction:column !important;gap:10px !important;font-size:13px !important;padding:22px 18px !important}html body footer .footer-legal a{font-size:13px !important}}
+</style><style id="estilo-comun-cabecera">
+/* Mismo menú y mismo «Volver» en todas las páginas */
+@media(min-width:851px){
+html body header:not(#_){height:92px !important;min-height:92px !important}
+html body #main-menu{gap:22px !important}
+html body header:not(#_) .brand span{font-family:'Playfair Display',serif !important;font-size:34px !important;font-weight:800 !important;letter-spacing:normal !important;line-height:1 !important;color:#e2c47d !important}
+html body #main-menu a{font-family:'Lato',Arial,sans-serif !important;font-size:13px !important;font-weight:900 !important;letter-spacing:1.2px !important;line-height:1.6 !important;text-transform:uppercase !important}
+}
+html body .page-back-wrap,html body .historia-back-wrap,html body .volver-wrap{padding:16px 7% 0 !important;margin:0 !important}
+html body .page-back-link,html body .historia-back-link,html body .volver-link{display:inline-block !important;font-family:'Lato',Arial,sans-serif !important;font-size:18px !important;font-weight:900 !important;letter-spacing:.5px !important;line-height:1.6 !important;white-space:nowrap !important;text-decoration:none !important;margin:0 !important;padding:0 !important}
+@media(max-width:850px){html body .page-back-wrap,html body .historia-back-wrap,html body .volver-wrap{padding:14px 22px 0 !important}html body .page-back-link,html body .historia-back-link,html body .volver-link{font-size:16px !important}}
+@media(min-width:851px) and (max-width:1299px){html body #main-menu{gap:16px !important}html body #main-menu a{font-size:12px !important;letter-spacing:.7px !important}html body header:not(#_) .brand span{font-size:30px !important}}
+@media(min-width:851px) and (max-width:1099px){html body header:not(#_){padding-left:3% !important;padding-right:3% !important}html body #main-menu{gap:11px !important}html body #main-menu a{font-size:11px !important;letter-spacing:.3px !important}html body header:not(#_) .brand span{font-size:25px !important}}</style></head>
 
 
 <body id="top">
@@ -811,7 +831,7 @@ section.exclusive { background: var(--dark); }
   <header>
     <button class="menu-toggle" onclick="toggleMenu()" aria-label="Abrir menú">☰</button>
     <a href="index.html#inicio" class="brand"><span>AURINEGRA</span></a>
-    <nav id="main-menu"><a href="tienda.html">Tienda</a><a href="pasaporte.html">Pasaporte</a><a href="historia.html">Historia</a><a href="preparacion.html">Preparación</a><a href="contacto.html">Profesionales</a><a href="index.html#contacto">Contacto</a></nav>
+    <nav id="main-menu"><a href="tienda.html">Tienda</a><a href="pasaporte.html">Pasaporte</a><a href="historia.html">Historia</a><a href="preparacion.html">Preparación</a><a href="contacto.html">Profesionales</a><a href="index.html#contacto">Contacto</a><a href="mis-pedidos.html">Mis pedidos</a></nav>
     <a href="carrito.html" class="cart-link">🛒<span id="cart-count" class="cart-count">0</span></a>
     <nav id="mobile-menu" class="mobile-menu"><a href="tienda.html" onclick="closeMenu()">Tienda</a><a href="pasaporte.html" onclick="closeMenu()">Pasaporte</a><a href="historia.html" onclick="closeMenu()">Historia</a><a href="preparacion.html" onclick="closeMenu()">Preparación</a><a href="contacto.html" onclick="closeMenu()">Profesionales</a><a href="index.html#contacto" onclick="closeMenu()">Contacto</a><a href="mis-pedidos.html" onclick="closeMenu()">Mis pedidos</a></nav>
   </header>
