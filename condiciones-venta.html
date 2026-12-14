@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Condiciones de venta | AURINEGRA</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --gold: #c8a96a;
+      --gold-light: #e2c47d;
+      --black: #11100f;
+      --coffee: #3a2418;
+      --cream: #f6f0e6;
+      --white: #ffffff;
+      --text: #2a2520;
+      --muted: #6d6258;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Lato', Arial, sans-serif;
+      background: var(--cream);
+      color: var(--text);
+      line-height: 1.7;
+    }
+
+    header {
+      background: var(--black);
+      color: var(--white);
+      padding: 22px 7%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(200,169,106,.25);
+    }
+
+    .brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 32px;
+      font-weight: 800;
+      color: var(--gold-light);
+      text-decoration: none;
+    }
+
+    .back-link {
+      color: var(--gold-light);
+      text-decoration: none;
+      font-weight: 900;
+      font-size: 14px;
+    }
+
+    .legal-hero {
+      background: linear-gradient(135deg, #11100f 0%, #3a2418 100%);
+      color: var(--white);
+      padding: 64px 7% 58px;
+      text-align: center;
+    }
+
+    .legal-hero h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(38px, 5vw, 60px);
+      color: var(--gold-light);
+      margin-bottom: 14px;
+    }
+
+    .legal-hero p {
+      max-width: 760px;
+      margin: 0 auto;
+      color: rgba(255,255,255,.82);
+      font-size: 17px;
+    }
+
+    .legal-page {
+      max-width: 980px;
+      margin: -34px auto 60px;
+      padding: 0 22px;
+    }
+
+    .legal-card {
+      background: var(--white);
+      border-radius: 28px;
+      padding: 42px;
+      box-shadow: 0 18px 45px rgba(30,20,10,.14);
+      border: 1px solid rgba(200,169,106,.22);
+    }
+
+    .legal-card h2 {
+      font-family: 'Playfair Display', serif;
+      color: var(--coffee);
+      font-size: 30px;
+      margin: 34px 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(200,169,106,.28);
+    }
+
+    .legal-card h2:first-child {
+      margin-top: 0;
+    }
+
+    .legal-card p {
+      margin-bottom: 16px;
+      color: var(--text);
+      font-size: 16px;
+    }
+
+    .legal-card strong {
+      color: var(--coffee);
+      font-weight: 900;
+    }
+
+    .legal-data {
+      background: #f8f1e6;
+      border-left: 4px solid var(--gold);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin: 20px 0 30px;
+    }
+
+    .legal-data p {
+      margin-bottom: 10px;
+    }
+
+    .legal-data p:last-child {
+      margin-bottom: 0;
+    }
+
+    .cv-lista {
+      margin: 0 0 18px 22px;
+    }
+
+    .cv-lista li {
+      margin-bottom: 8px;
+    }
+
+    .legal-card p a {
+      color: #8a6a36;
+      font-weight: 700;
+    }
+
+    .return-box {
+      margin-top: 34px;
+      text-align: center;
+    }
+
+    .btn-return {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 12px 24px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold));
+      color: var(--black);
+      text-decoration: none;
+      font-weight: 900;
+      box-shadow: 0 12px 30px rgba(200,169,106,.25);
+    }
+
+    .footer-legal {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      padding: 24px 20px;
+      background: #11100f;
+      color: #f5f1e8;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .footer-legal span {
+      color: #f5f1e8;
+    }
+
+    .footer-legal a {
+      color: #e2c47d;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .footer-legal a:hover {
+      color: #ffffff;
+    }
+
+    @media (max-width: 850px) {
+      header {
+        flex-direction: column;
+        gap: 10px;
+        text-align: center;
+        padding: 20px 18px;
+      }
+
+      .brand {
+        font-size: 28px;
+      }
+
+      .legal-hero {
+        padding: 48px 22px 50px;
+      }
+
+      .legal-card {
+        padding: 28px 22px;
+        border-radius: 24px;
+      }
+
+      .legal-card h2 {
+        font-size: 25px;
+      }
+
+      .legal-card p {
+        font-size: 15px;
+      }
+
+      .footer-legal {
+        flex-direction: column;
+        gap: 10px;
+        font-size: 13px;
+        padding: 22px 18px;
+      }
+    }
+/* =====================================================================================================================================================================================
+   BANNER DE COOKIES
+======================================================================================================================================================================================== */
+
+.cookie-banner {
+  position: fixed;
+  left: 22px;
+  right: 22px;
+  bottom: 22px;
+  z-index: 100000;
+  max-width: 980px;
+  margin: 0 auto;
+  background: rgba(17,16,15,.98);
+  color: #f5f1e8;
+  border: 1px solid rgba(226,196,125,.35);
+  border-radius: 22px;
+  padding: 22px 24px;
+  box-shadow: 0 18px 45px rgba(0,0,0,.35);
+  display: none;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cookie-banner.show {
+  display: flex;
+}
+
+.cookie-text {
+  max-width: 620px;
+}
+
+.cookie-text strong {
+  display: block;
+  color: #e2c47d;
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+
+.cookie-text p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(255,255,255,.82);
+}
+
+.cookie-text a {
+  color: #e2c47d;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.cookie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.cookie-actions button,
+.cookie-actions a {
+  min-height: 40px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 0;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+  font-family: 'Lato', Arial, sans-serif;
+  white-space: nowrap;
+}
+
+.cookie-accept {
+  background: linear-gradient(135deg, #e2c47d, #c8a96a);
+  color: #11100f;
+}
+
+.cookie-reject {
+  background: #f5f1e8;
+  color: #11100f;
+}
+
+.cookie-config {
+  background: transparent;
+  color: #e2c47d;
+  border: 1px solid rgba(226,196,125,.55) !important;
+}
+
+@media (max-width: 850px) {
+  .cookie-banner {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px 18px;
+  }
+
+  .cookie-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .cookie-actions button,
+  .cookie-actions a {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <a href="index.html#inicio" class="brand">AURINEGRA</a>
+    <a href="index.html#inicio" class="back-link">← Volver al inicio</a>
+  </header>
+
+  <section class="legal-hero">
+    <h1>Condiciones de venta</h1>
+    <p>
+      Cómo comprar en AURINEGRA: precios, pago, envíos, devoluciones y derecho de desistimiento.
+    </p>
+  </section>
+
+  <main class="legal-page">
+    <section class="legal-card">
+
+      <p><em>Última actualización: 14 de diciembre de 2026.</em></p>
+
+      <h2>1. Quiénes somos</h2>
+
+      <p>
+        La tienda online de AURINEGRA (aurinegracafe.com) es de D’Medina Global Trade, S.L.
+        Estas condiciones regulan las compras que hagas en ella. Al marcar la casilla de aceptación antes de pagar,
+        declaras haberlas leído y aceptado.
+      </p>
+
+      <div class="legal-data">
+        <p><strong>Titular:</strong> D’Medina Global Trade, S.L. · CIF B05653621</p>
+        <p><strong>Domicilio:</strong> Vía Dos Castillas, 33, Ática 4, 1º, 28224 Pozuelo de Alarcón, Madrid</p>
+        <p><strong>Atención al cliente:</strong> info@aurinegracafe.com · +34 660 736 866 (también WhatsApp)</p>
+      </div>
+
+      <h2>2. Productos y precios</h2>
+
+      <p>
+        Vendemos café tostado 100 % arábica de Colombia, en grano o molido bajo pedido (lo molemos después de recibir
+        tu pedido, con la molienda que elijas). En la ficha de cada producto verás el lote, el proceso, el tueste y sus datos de cata.
+        Las fotografías son orientativas.
+      </p>
+
+      <p>
+        Los precios se muestran en euros e <strong>incluyen el IVA</strong> (10 %). Los gastos de envío, si los hay,
+        se indican aparte en el carrito antes de pagar. Se aplica el precio vigente en el momento de hacer el pedido.
+      </p>
+
+      <h2>3. Cómo se hace un pedido</h2>
+
+      <p>
+        Eliges el café en la tienda, revisas tu carrito, rellenas tus datos de envío y facturación, aceptas estas condiciones
+        y pagas en la pasarela segura de Stripe. Al confirmarse el pago recibes un email con el resumen del pedido y tu factura.
+        Puedes consultar tus pedidos, facturas y el seguimiento del envío en <a href="mis-pedidos.html">Mis pedidos</a>,
+        sin necesidad de crear una cuenta. El contrato se formaliza en español y guardamos una copia del pedido.
+      </p>
+
+      <h2>4. Formas de pago</h2>
+
+      <p>
+        El pago se realiza en la pasarela segura de Stripe con los métodos que aparezcan en ese momento
+        (tarjeta y, según disponibilidad, Bizum, PayPal o transferencia bancaria). Nosotros no vemos ni guardamos los datos de tu tarjeta.
+        Si eliges transferencia, preparamos el pedido cuando recibimos el importe.
+      </p>
+
+      <h2>5. Envíos</h2>
+
+      <p>
+        Enviamos a la <strong>Península y Baleares</strong>. Por ahora no enviamos a Canarias, Ceuta ni Melilla.
+      </p>
+
+      <p id="cv-gastos">
+        Los gastos de envío se calculan en el carrito según tu código postal, y el envío es gratis a partir de un importe mínimo de compra.
+      </p>
+
+      <p>
+        Preparamos tu pedido en un plazo de <strong>1 a 3 días laborables</strong> desde que se confirma el pago y lo entregamos
+        por agencia de transporte, normalmente en <strong>24–72 horas laborables</strong>. Cuando sale, te enviamos un email
+        con el número de seguimiento. En cualquier caso, el plazo máximo de entrega es de 30 días naturales.
+        Si no podemos cumplirlo, te avisaremos y podrás cancelar el pedido con el reembolso completo.
+      </p>
+
+      <h2>6. Si tu pedido llega mal</h2>
+
+      <p>
+        Si el paquete llega dañado, falta algo o no es lo que pediste, escríbenos a info@aurinegracafe.com, a ser posible
+        en los 7 días siguientes a la entrega y con alguna foto. Te lo reponemos o te devolvemos el dinero, sin ningún coste para ti.
+        Esto no limita la garantía legal de conformidad que te reconoce la ley.
+      </p>
+
+      <h2>7. Derecho de desistimiento (devoluciones)</h2>
+
+      <p>
+        Si eres consumidor, puedes desistir de tu compra sin dar ninguna explicación en un plazo de
+        <strong>14 días naturales</strong> desde que recibes el pedido.
+      </p>
+
+      <p><strong>Excepciones</strong> (artículo 103 del texto refundido de la Ley General para la Defensa de los Consumidores y Usuarios):</p>
+
+      <ul class="cv-lista">
+        <li><strong>Bolsas abiertas:</strong> el café es un alimento envasado y cerrado; una vez abierta la bolsa (roto el cierre o el precinto) no puede devolverse por razones de higiene y salud.</li>
+        <li><strong>Café molido bajo pedido:</strong> se muele expresamente para ti con la molienda que eliges, así que es un producto personalizado y no admite desistimiento.</li>
+      </ul>
+
+      <p>
+        <strong>Cómo hacerlo:</strong> escríbenos a info@aurinegracafe.com antes de que acaben los 14 días diciendo que quieres desistir
+        (puedes usar el modelo del final, pero no es obligatorio). Después devuélvenos las bolsas cerradas, en buen estado,
+        en un plazo de 14 días. Los gastos de la devolución corren de tu cuenta.
+      </p>
+
+      <p>
+        <strong>Reembolso:</strong> te devolvemos lo que pagaste, incluido el envío estándar inicial, en un máximo de 14 días
+        desde que nos comunicas el desistimiento, por el mismo medio de pago. Podemos esperar a recibir las bolsas
+        (o a que nos envíes el justificante de envío) antes de hacer el reembolso.
+      </p>
+
+      <h2>8. Atención al cliente y reclamaciones</h2>
+
+      <p>
+        Para cualquier duda, incidencia o reclamación escríbenos a info@aurinegracafe.com o llámanos al +34 660 736 866.
+        Te responderemos lo antes posible. Tenemos hojas de reclamaciones a tu disposición. También puedes dirigirte
+        a los servicios de consumo de tu ayuntamiento o de tu comunidad autónoma.
+      </p>
+
+      <h2>9. Ley aplicable</h2>
+
+      <p>
+        Estas condiciones se rigen por la ley española. Si eres consumidor, para cualquier conflicto serán competentes
+        los juzgados de tu domicilio.
+      </p>
+
+      <h2>Modelo de formulario de desistimiento</h2>
+
+      <div class="legal-data">
+        <p>(Solo tienes que rellenarlo y enviárnoslo si quieres desistir del contrato.)</p>
+        <p>A la atención de D’Medina Global Trade, S.L. (AURINEGRA), Vía Dos Castillas, 33, Ática 4, 1º, 28224 Pozuelo de Alarcón, Madrid · info@aurinegracafe.com</p>
+        <p>Por la presente le comunico que desisto de mi contrato de venta del siguiente bien:</p>
+        <p>— Número de pedido: …………………</p>
+        <p>— Pedido el / recibido el: …………………</p>
+        <p>— Nombre y apellidos: …………………</p>
+        <p>— Dirección: …………………</p>
+        <p>— Firma (solo si se envía en papel) y fecha: …………………</p>
+      </div>
+
+      <div class="return-box">
+        <a href="tienda.html" class="btn-return">Ir a la tienda</a>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // Importes de envío actuales (los mismos que usa el carrito, editables en el panel)
+    (async function () {
+      try {
+        const r = await fetch("/api/config-envio");
+        if (!r.ok) return;
+        const c = await r.json();
+        const eur = v => Number(v).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+        const conIva = v => Math.round(Number(v) * 110) / 100;   // el envío lleva el 10 % de IVA, como el café
+        if (!(Number(c.umbralGratis) >= 0)) return;
+        document.getElementById("cv-gastos").innerHTML =
+          `<strong>Envío gratis</strong> en pedidos desde <strong>${eur(c.umbralGratis)}</strong>. Por debajo de ese importe, el envío cuesta ` +
+          `<strong>${eur(conIva(c.tarifaBase))}</strong> a la Península y <strong>${eur(conIva(c.tarifaBaleares))}</strong> a Baleares (IVA incluido). ` +
+          `Lo verás calculado en el carrito antes de pagar.`;
+      } catch (e) { /* sin conexión: se queda el texto general */ }
+    })();
+  </script>
+
+  <footer>
+    <div class="footer-legal">
+      <span>©2026 AURINEGRA · D’Medina Global Trade, S.L. · CIF: B05653621</span>
+      <a href="mis-pedidos.html">Mis pedidos</a>
+      <a href="preguntas-frecuentes.html">Preguntas frecuentes</a>
+      <a href="condiciones-venta.html">Condiciones de venta</a>
+      <a href="aviso-legal.html">Aviso legal</a>
+      <a href="politica-privacidad.html">Política de privacidad</a>
+      <a href="politica-cookies.html">Política de cookies</a>
+      <a href="configuracion-cookies.html">Configuración de cookies</a>
+      <a href="https://www.instagram.com/aurinegracafe/" target="_blank" rel="noopener">Instagram</a>
+    </div>
+  </footer>
+
+  <div id="cookie-banner" class="cookie-banner">
+  <div class="cookie-text">
+    <strong>Configuración de cookies</strong>
+    <p>
+      Utilizamos cookies técnicas necesarias para el funcionamiento de la web y, con tu consentimiento,
+      cookies de preferencias, análisis y marketing. Puedes aceptar, rechazar o configurar tus preferencias.
+      Consulta nuestra <a href="politica-cookies.html">Política de cookies</a>.
+    </p>
+  </div>
+
+  <div class="cookie-actions">
+    <button type="button" class="cookie-accept" onclick="aceptarCookies()">Aceptar todas</button>
+    <button type="button" class="cookie-reject" onclick="rechazarCookies()">Rechazar</button>
+    <a href="configuracion-cookies.html" class="cookie-config">Configurar</a>
+  </div>
+</div>
+
+<script>
+  function mostrarBannerCookies() {
+    const banner = document.getElementById("cookie-banner");
+    const config = localStorage.getItem("cookieConfigCafeDMedina");
+
+    if (!config && banner) {
+      banner.classList.add("show");
+    }
+  }
+
+  function aceptarCookies() {
+    const config = {
+      necesarias: true,
+      preferencias: true,
+      analiticas: true,
+      marketing: true,
+      fecha: new Date().toISOString()
+    };
+
+    localStorage.setItem("cookieConfigCafeDMedina", JSON.stringify(config));
+
+    const banner = document.getElementById("cookie-banner");
+    if (banner) {
+      banner.classList.remove("show");
+    }
+  }
+
+  function rechazarCookies() {
+    const config = {
+      necesarias: true,
+      preferencias: false,
+      analiticas: false,
+      marketing: false,
+      fecha: new Date().toISOString()
+    };
+
+    localStorage.setItem("cookieConfigCafeDMedina", JSON.stringify(config));
+
+    const banner = document.getElementById("cookie-banner");
+    if (banner) {
+      banner.classList.remove("show");
+    }
+  }
+
+  window.addEventListener("load", mostrarBannerCookies);
+</script>
+
+</body>
+</html>

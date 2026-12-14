@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Preguntas frecuentes | AURINEGRA</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --gold: #c8a96a;
+      --gold-light: #e2c47d;
+      --black: #11100f;
+      --coffee: #3a2418;
+      --cream: #f6f0e6;
+      --white: #ffffff;
+      --text: #2a2520;
+      --muted: #6d6258;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Lato', Arial, sans-serif;
+      background: var(--cream);
+      color: var(--text);
+      line-height: 1.7;
+    }
+
+    header {
+      background: var(--black);
+      color: var(--white);
+      padding: 22px 7%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(200,169,106,.25);
+    }
+
+    .brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 32px;
+      font-weight: 800;
+      color: var(--gold-light);
+      text-decoration: none;
+    }
+
+    .back-link {
+      color: var(--gold-light);
+      text-decoration: none;
+      font-weight: 900;
+      font-size: 14px;
+    }
+
+    .legal-hero {
+      background: linear-gradient(135deg, #11100f 0%, #3a2418 100%);
+      color: var(--white);
+      padding: 64px 7% 58px;
+      text-align: center;
+    }
+
+    .legal-hero h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(38px, 5vw, 60px);
+      color: var(--gold-light);
+      margin-bottom: 14px;
+    }
+
+    .legal-hero p {
+      max-width: 760px;
+      margin: 0 auto;
+      color: rgba(255,255,255,.82);
+      font-size: 17px;
+    }
+
+    .legal-page {
+      max-width: 980px;
+      margin: -34px auto 60px;
+      padding: 0 22px;
+    }
+
+    .legal-card {
+      background: var(--white);
+      border-radius: 28px;
+      padding: 42px;
+      box-shadow: 0 18px 45px rgba(30,20,10,.14);
+      border: 1px solid rgba(200,169,106,.22);
+    }
+
+    .legal-card h2 {
+      font-family: 'Playfair Display', serif;
+      color: var(--coffee);
+      font-size: 30px;
+      margin: 34px 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(200,169,106,.28);
+    }
+
+    .legal-card h2:first-child {
+      margin-top: 0;
+    }
+
+    .legal-card p {
+      margin-bottom: 16px;
+      color: var(--text);
+      font-size: 16px;
+    }
+
+    .legal-card strong {
+      color: var(--coffee);
+      font-weight: 900;
+    }
+
+    .legal-data {
+      background: #f8f1e6;
+      border-left: 4px solid var(--gold);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin: 20px 0 30px;
+    }
+
+    .legal-data p {
+      margin-bottom: 10px;
+    }
+
+    .legal-data p:last-child {
+      margin-bottom: 0;
+    }
+
+    .faq details {
+      border-bottom: 1px solid rgba(200,169,106,.28);
+      padding: 4px 0;
+    }
+
+    .faq summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 14px 34px 14px 0;
+      position: relative;
+      font-weight: 900;
+      color: var(--coffee);
+      font-size: 17px;
+    }
+
+    .faq summary::-webkit-details-marker { display: none; }
+
+    .faq summary::after {
+      content: "+";
+      position: absolute;
+      right: 4px;
+      top: 8px;
+      font-size: 26px;
+      font-weight: 400;
+      color: var(--gold);
+    }
+
+    .faq details[open] summary::after { content: "–"; }
+
+    .faq details p { padding: 0 0 8px; }
+
+    .legal-card p a {
+      color: #8a6a36;
+      font-weight: 700;
+    }
+
+    .return-box {      margin-top: 34px;
+      text-align: center;
+    }
+
+    .btn-return {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 12px 24px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold));
+      color: var(--black);
+      text-decoration: none;
+      font-weight: 900;
+      box-shadow: 0 12px 30px rgba(200,169,106,.25);
+    }
+
+    .footer-legal {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      padding: 24px 20px;
+      background: #11100f;
+      color: #f5f1e8;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .footer-legal span {
+      color: #f5f1e8;
+    }
+
+    .footer-legal a {
+      color: #e2c47d;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .footer-legal a:hover {
+      color: #ffffff;
+    }
+
+    @media (max-width: 850px) {
+      header {
+        flex-direction: column;
+        gap: 10px;
+        text-align: center;
+        padding: 20px 18px;
+      }
+
+      .brand {
+        font-size: 28px;
+      }
+
+      .legal-hero {
+        padding: 48px 22px 50px;
+      }
+
+      .legal-card {
+        padding: 28px 22px;
+        border-radius: 24px;
+      }
+
+      .legal-card h2 {
+        font-size: 25px;
+      }
+
+      .legal-card p {
+        font-size: 15px;
+      }
+
+      .footer-legal {
+        flex-direction: column;
+        gap: 10px;
+        font-size: 13px;
+        padding: 22px 18px;
+      }
+    }
+/* =====================================================================================================================================================================================
+   BANNER DE COOKIES
+======================================================================================================================================================================================== */
+
+.cookie-banner {
+  position: fixed;
+  left: 22px;
+  right: 22px;
+  bottom: 22px;
+  z-index: 100000;
+  max-width: 980px;
+  margin: 0 auto;
+  background: rgba(17,16,15,.98);
+  color: #f5f1e8;
+  border: 1px solid rgba(226,196,125,.35);
+  border-radius: 22px;
+  padding: 22px 24px;
+  box-shadow: 0 18px 45px rgba(0,0,0,.35);
+  display: none;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cookie-banner.show {
+  display: flex;
+}
+
+.cookie-text {
+  max-width: 620px;
+}
+
+.cookie-text strong {
+  display: block;
+  color: #e2c47d;
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+
+.cookie-text p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(255,255,255,.82);
+}
+
+.cookie-text a {
+  color: #e2c47d;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.cookie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.cookie-actions button,
+.cookie-actions a {
+  min-height: 40px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 0;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+  font-family: 'Lato', Arial, sans-serif;
+  white-space: nowrap;
+}
+
+.cookie-accept {
+  background: linear-gradient(135deg, #e2c47d, #c8a96a);
+  color: #11100f;
+}
+
+.cookie-reject {
+  background: #f5f1e8;
+  color: #11100f;
+}
+
+.cookie-config {
+  background: transparent;
+  color: #e2c47d;
+  border: 1px solid rgba(226,196,125,.55) !important;
+}
+
+@media (max-width: 850px) {
+  .cookie-banner {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px 18px;
+  }
+
+  .cookie-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .cookie-actions button,
+  .cookie-actions a {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <a href="index.html#inicio" class="brand">AURINEGRA</a>
+    <a href="index.html#inicio" class="back-link">← Volver al inicio</a>
+  </header>
+
+  <section class="legal-hero">
+    <h1>Preguntas frecuentes</h1>
+    <p>
+      Lo que más nos preguntáis sobre nuestro café, los envíos y los pedidos.
+      Si no encuentras tu respuesta, escríbenos a info@aurinegracafe.com o por WhatsApp.
+    </p>
+  </section>
+
+  <main class="legal-page">
+    <section class="legal-card faq">
+
+      <h2>Nuestro café</h2>
+
+      <details>
+        <summary>¿Qué significa «86+ puntos SCA»?</summary>
+        <p>
+          Es la puntuación de cata según el protocolo de la Specialty Coffee Association (SCA). Un café es «de especialidad»
+          a partir de 80 puntos: de 80 a 84,99 es muy bueno, de 85 a 89,99 excelente y de 90 en adelante excepcional.
+          Nuestros lotes empiezan en 86 puntos. La puntuación exacta de cada lote está en la tienda y en el
+          <a href="pasaporte.html">Pasaporte del café</a>.
+        </p>
+      </details>
+
+      <details>
+        <summary>¿Lo compro en grano o molido?</summary>
+        <p>
+          Si tienes molinillo, en grano: conserva mejor el aroma. Si no, lo molemos <strong>bajo pedido</strong>, justo después
+          de recibir tu compra, con la molienda que elijas: espresso, moka, filtro (V60/Chemex), cafetera de goteo o prensa francesa.
+          En <a href="preparacion.html">Preparación</a> tienes las recetas de cada método.
+        </p>
+      </details>
+
+      <details>
+        <summary>¿Cuándo se tostó mi café?</summary>
+        <p>
+          Cada lote tiene su fecha de tueste: la ves en la tienda al elegir el lote y va marcada en la bolsa.
+          El café está en su mejor momento desde unos días después del tueste y durante las semanas siguientes.
+        </p>
+      </details>
+
+      <details>
+        <summary>¿Cómo lo conservo?</summary>
+        <p>
+          En su bolsa, bien cerrada con el zip, en un lugar fresco, seco y sin luz. No hace falta nevera.
+          La válvula de la bolsa deja salir los gases del café recién tostado sin que entre aire.
+          Una vez abierto, disfrútalo en las primeras semanas.
+        </p>
+      </details>
+
+      <details>
+        <summary>¿Qué es el Pasaporte y el código de mi bolsa?</summary>
+        <p>
+          El <a href="pasaporte.html">Pasaporte del café</a> cuenta de dónde viene AURINEGRA: quién lo cultiva, la finca,
+          la altitud y el recorrido de cada lote. Tu bolsa lleva un código para rascar: al escribirlo en el Pasaporte ves
+          la ficha completa de tu lote y su ficha de cata.
+        </p>
+      </details>
+
+      <h2>Envíos</h2>
+
+      <details>
+        <summary>¿A dónde enviáis?</summary>
+        <p>A la Península y Baleares. Por ahora no enviamos a Canarias, Ceuta ni Melilla.</p>
+      </details>
+
+      <details>
+        <summary>¿Cuánto cuesta el envío?</summary>
+        <p id="faq-gastos">El envío es gratis a partir de un importe mínimo de compra. Por debajo, el coste aparece calculado en el carrito antes de pagar.</p>
+      </details>
+
+      <details>
+        <summary>¿Cuánto tarda en llegar?</summary>
+        <p>
+          Preparamos tu pedido en 1 a 3 días laborables desde el pago y la agencia lo entrega normalmente en 24–72 horas laborables.
+          Cuando sale te enviamos un email con el número de seguimiento.
+        </p>
+      </details>
+
+      <h2>Pedidos y pagos</h2>
+
+      <details>
+        <summary>¿Tengo que crear una cuenta?</summary>
+        <p>
+          No. En <a href="mis-pedidos.html">Mis pedidos</a> escribes el email con el que compraste y te enviamos un enlace
+          para ver tus pedidos, descargar tus facturas y seguir el envío.
+        </p>
+      </details>
+
+      <details>
+        <summary>¿Cómo puedo pagar?</summary>
+        <p>
+          En la pasarela segura de Stripe: con tarjeta y, según disponibilidad, Bizum, PayPal o transferencia.
+          Nosotros no vemos ni guardamos los datos de tu tarjeta.
+        </p>
+      </details>
+
+      <details>
+        <summary>¿Recibo factura? ¿Puedo comprar como empresa?</summary>
+        <p>
+          Sí: la factura te llega por email al confirmarse el pago y también la tienes en Mis pedidos.
+          Si compras para tu empresa o como autónomo, elige «Empresa» en el carrito y pon tu CIF/NIF.
+        </p>
+      </details>
+
+      <details>
+        <summary>¿Puedo devolver el café?</summary>
+        <p>
+          Sí, en 14 días, si las bolsas siguen <strong>cerradas</strong>. Una bolsa abierta o el café molido bajo pedido
+          no se pueden devolver. Y si tu pedido llega dañado o equivocado, te lo reponemos sin coste.
+          Todo el detalle está en las <a href="condiciones-venta.html">condiciones de venta</a>.
+        </p>
+      </details>
+
+      <h2>Profesionales</h2>
+
+      <details>
+        <summary>Tengo una cafetería, tienda o restaurante. ¿Vendéis a profesionales?</summary>
+        <p>
+          Sí, con condiciones especiales para hostelería, tiendas gourmet y distribuidores.
+          Escríbenos desde el formulario de <a href="contacto.html">contacto comercial</a>.
+        </p>
+      </details>
+
+      <div class="return-box">
+        <a href="tienda.html" class="btn-return">Ir a la tienda</a>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // Importes de envío actuales (los mismos que usa el carrito, editables en el panel)
+    (async function () {
+      try {
+        const r = await fetch("/api/config-envio");
+        if (!r.ok) return;
+        const c = await r.json();
+        const eur = v => Number(v).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+        const conIva = v => Math.round(Number(v) * 110) / 100;   // el envío lleva el 10 % de IVA, como el café
+        if (!(Number(c.umbralGratis) >= 0)) return;
+        document.getElementById("faq-gastos").innerHTML =
+          `<strong>Gratis</strong> en pedidos desde <strong>${eur(c.umbralGratis)}</strong>. Por debajo, ` +
+          `<strong>${eur(conIva(c.tarifaBase))}</strong> a la Península y <strong>${eur(conIva(c.tarifaBaleares))}</strong> a Baleares (IVA incluido).`;
+      } catch (e) { /* sin conexión: se queda el texto general */ }
+    })();
+  </script>
+
+  <footer>
+    <div class="footer-legal">
+      <span>©2026 AURINEGRA · D’Medina Global Trade, S.L. · CIF: B05653621</span>
+      <a href="mis-pedidos.html">Mis pedidos</a>
+      <a href="preguntas-frecuentes.html">Preguntas frecuentes</a>
+      <a href="condiciones-venta.html">Condiciones de venta</a>
+      <a href="aviso-legal.html">Aviso legal</a>
+      <a href="politica-privacidad.html">Política de privacidad</a>
+      <a href="politica-cookies.html">Política de cookies</a>
+      <a href="configuracion-cookies.html">Configuración de cookies</a>
+      <a href="https://www.instagram.com/aurinegracafe/" target="_blank" rel="noopener">Instagram</a>
+    </div>
+  </footer>
+
+  <div id="cookie-banner" class="cookie-banner">
+  <div class="cookie-text">
+    <strong>Configuración de cookies</strong>
+    <p>
+      Utilizamos cookies técnicas necesarias para el funcionamiento de la web y, con tu consentimiento,
+      cookies de preferencias, análisis y marketing. Puedes aceptar, rechazar o configurar tus preferencias.
+      Consulta nuestra <a href="politica-cookies.html">Política de cookies</a>.
+    </p>
+  </div>
+
+  <div class="cookie-actions">
+    <button type="button" class="cookie-accept" onclick="aceptarCookies()">Aceptar todas</button>
+    <button type="button" class="cookie-reject" onclick="rechazarCookies()">Rechazar</button>
+    <a href="configuracion-cookies.html" class="cookie-config">Configurar</a>
+  </div>
+</div>
+
+<script>
+  function mostrarBannerCookies() {
+    const banner = document.getElementById("cookie-banner");
+    const config = localStorage.getItem("cookieConfigCafeDMedina");
+
+    if (!config && banner) {
+      banner.classList.add("show");
+    }
+  }
+
+  function aceptarCookies() {
+    const config = {
+      necesarias: true,
+      preferencias: true,
+      analiticas: true,
+      marketing: true,
+      fecha: new Date().toISOString()
+    };
+
+    localStorage.setItem("cookieConfigCafeDMedina", JSON.stringify(config));
+
+    const banner = document.getElementById("cookie-banner");
+    if (banner) {
+      banner.classList.remove("show");
+    }
+  }
+
+  function rechazarCookies() {
+    const config = {
+      necesarias: true,
+      preferencias: false,
+      analiticas: false,
+      marketing: false,
+      fecha: new Date().toISOString()
+    };
+
+    localStorage.setItem("cookieConfigCafeDMedina", JSON.stringify(config));
+
+    const banner = document.getElementById("cookie-banner");
+    if (banner) {
+      banner.classList.remove("show");
+    }
+  }
+
+  window.addEventListener("load", mostrarBannerCookies);
+</script>
+
+</body>
+</html>

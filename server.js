@@ -94,6 +94,9 @@ app.post("/webhook/stripe", express.raw({ type: "application/json" }), async (re
 
 //-------------------------------------------------------------------------------------------------CIERRA - WEBHOOK DE STRIPE--------------------------------------------------------------------------------------------//
 
+// Versión de condiciones-venta.html que acepta el cliente (cambiarla cuando se modifiquen las condiciones)
+const CONDICIONES_VERSION = "2026-12-14";
+
 // La foto de un productor se sube desde el panel ya reducida (JPEG de ~900 px): necesita más que los 100 KB por defecto.
 app.use("/api/productores", express.json({ limit: "1mb" }));
 app.use(express.json());
@@ -3076,6 +3079,11 @@ app.post("/create-checkout-session", async (req, res) => {
   try {
     const { carrito, cliente } = req.body;
 
+    // Sin aceptar las condiciones de venta no se puede pagar (la casilla está en el carrito)
+    if (req.body.aceptaCondiciones !== true) {
+      return res.status(400).json({ error: "Para continuar, marca la casilla de aceptación de las condiciones de venta." });
+    }
+
     // Cada intento crea un pedido pendiente y gasta un número de pedido: como mucho 15 por hora por IP
     const claveCheckout = `checkout|${ipCliente(req)}`;
     if (vecesEnVentana(claveCheckout, 60 * 60 * 1000) >= 15) {
@@ -3285,6 +3293,8 @@ app.post("/create-checkout-session", async (req, res) => {
       fecha: new Date().toISOString(),
       estadoPago: "pendiente_pago",
       estadoPreparacion: "pendiente",
+      // Constancia de que el cliente aceptó las condiciones de venta antes de pagar (casilla del carrito)
+      condicionesAceptadas: { fecha: new Date().toISOString(), version: CONDICIONES_VERSION },
       cliente,
       items: lineItems.map(li => ({
         nombre: li.item.nombre,

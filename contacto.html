@@ -404,12 +404,10 @@
   <a href="index.html#inicio" class="brand"><span>AURINEGRA</span></a>
 
   <nav id="main-menu">
-    <a href="index.html#origen">Nuestro café</a>
+    <a href="pasaporte.html">Nuestro café</a>
     <a href="preparacion.html">Preparación</a>
-    <a href="index.html#historia">Historia</a>
-    <a href="index.html#cata">Cata</a>
-    <a href="index.html#empaque">Producto</a>
-    <a href="index.html#area-profesional">Profesionales</a>
+    <a href="historia.html">Historia</a>
+    <a href="contacto.html">Profesionales</a>
     <a href="index.html#contacto">Contacto</a>
     <a href="tienda.html">Tienda</a>
   </nav>
@@ -417,16 +415,28 @@
   <a href="carrito.html" class="cart-link" aria-label="Carrito">🛒<span id="cart-count" class="cart-count">0</span></a>
 
   <nav id="mobile-menu" class="mobile-menu">
-    <a href="index.html#origen" onclick="closeMenu()">Nuestro café</a>
+    <a href="pasaporte.html" onclick="closeMenu()">Nuestro café</a>
     <a href="preparacion.html" onclick="closeMenu()">Preparación</a>
-    <a href="index.html#historia" onclick="closeMenu()">Historia</a>
-    <a href="index.html#cata" onclick="closeMenu()">Cata</a>
-    <a href="index.html#empaque" onclick="closeMenu()">Producto</a>
-    <a href="index.html#area-profesional" onclick="closeMenu()">Profesionales</a>
+    <a href="historia.html" onclick="closeMenu()">Historia</a>
+    <a href="contacto.html" onclick="closeMenu()">Profesionales</a>
     <a href="index.html#contacto" onclick="closeMenu()">Contacto</a>
+    <a href="mis-pedidos.html" onclick="closeMenu()">Mis pedidos</a>
     <a href="tienda.html" onclick="closeMenu()">Tienda</a>
   </nav>
 </header>
+
+<!-- Barra de envío gratis: el importe sale de la configuración del panel (pestaña Envío) -->
+<div class="barra-envio" id="barra-envio" hidden></div>
+<style>
+  .barra-envio{background:#2a1c13;color:#f5f1e8;text-align:center;font:600 13px/1.4 'Lato',Arial,sans-serif;letter-spacing:.3px;padding:8px 16px;border-bottom:1px solid rgba(200,169,106,.25)}
+  .barra-envio[hidden]{display:none}
+  .barra-envio strong{color:#e2c47d;font-weight:900}
+</style>
+<script>
+  (async function(){try{const r=await fetch("/api/config-envio");if(!r.ok)return;const c=await r.json();const u=Number(c.umbralGratis);if(!(u>0))return;
+  const b=document.getElementById("barra-envio");b.innerHTML="<strong>Envío gratis</strong> a Península y Baleares en pedidos desde "+u.toLocaleString("es-ES",{maximumFractionDigits:2})+" €";b.hidden=false;}catch(e){}})();
+</script>
+
 
 <div class="volver-wrap"><a href="index.html" class="volver-link">← Volver al inicio</a></div>
 
@@ -604,10 +614,13 @@ document.getElementById("contact-form").addEventListener("submit", async functio
   <div class="footer-legal">
     <span>©2026 AURINEGRA · D’Medina Global Trade, S.L. · CIF: B05653621</span>
     <a href="mis-pedidos.html">Mis pedidos</a>
+    <a href="preguntas-frecuentes.html">Preguntas frecuentes</a>
+    <a href="condiciones-venta.html">Condiciones de venta</a>
     <a href="aviso-legal.html">Aviso legal</a>
     <a href="politica-privacidad.html">Política de privacidad</a>
     <a href="politica-cookies.html">Política de cookies</a>
     <a href="configuracion-cookies.html">Configuración de cookies</a>
+    <a href="https://www.instagram.com/aurinegracafe/" target="_blank" rel="noopener">Instagram</a>
   </div>
 </footer>
 
