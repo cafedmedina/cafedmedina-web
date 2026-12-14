@@ -11,6 +11,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <title>Aurinegra Café (aurinegracafe) | Café de Origen Colombiano</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="img/favicon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="canonical" href="https://aurinegracafe.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AURINEGRA">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:title" content="Aurinegra Café (aurinegracafe) | Café de Origen Colombiano">
+  <meta property="og:description" content="AURINEGRA: café de origen colombiano nacido en Mistrató, Risaralda, del café de una familia cafetera. 100% arábica y perfil de especialidad.">
+  <meta property="og:url" content="https://aurinegracafe.com/">
+  <meta property="og:image" content="https://aurinegracafe.com/img/compartir-aurinegra.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
 
   <meta name="description" content="AURINEGRA: café de origen colombiano nacido en Mistrató, Risaralda, del café de una familia cafetera. 100% arábica y perfil de especialidad." />
 
@@ -1161,7 +1176,26 @@ html body .page-back-wrap,html body .historia-back-wrap,html body .volver-wrap{p
 html body .page-back-link,html body .historia-back-link,html body .volver-link{display:inline-block !important;font-family:'Lato',Arial,sans-serif !important;font-size:18px !important;font-weight:900 !important;letter-spacing:.5px !important;line-height:1.6 !important;white-space:nowrap !important;text-decoration:none !important;margin:0 !important;padding:0 !important}
 @media(max-width:850px){html body .page-back-wrap,html body .historia-back-wrap,html body .volver-wrap{padding:14px 22px 0 !important}html body .page-back-link,html body .historia-back-link,html body .volver-link{font-size:16px !important}}
 @media(min-width:851px) and (max-width:1299px){html body #main-menu{gap:16px !important}html body #main-menu a{font-size:12px !important;letter-spacing:.7px !important}html body header:not(#_) .brand span{font-size:30px !important}}
-@media(min-width:851px) and (max-width:1099px){html body header:not(#_){padding-left:3% !important;padding-right:3% !important}html body #main-menu{gap:11px !important}html body #main-menu a{font-size:11px !important;letter-spacing:.3px !important}html body header:not(#_) .brand span{font-size:25px !important}}</style></head>
+@media(min-width:851px) and (max-width:1099px){html body header:not(#_){padding-left:3% !important;padding-right:3% !important}html body #main-menu{gap:11px !important}html body #main-menu a{font-size:11px !important;letter-spacing:.3px !important}html body header:not(#_) .brand span{font-size:25px !important}}</style><style id="estilo-newsletter">
+.newsletter{background:#11100f;padding:70px 7%}
+.newsletter-caja{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 1.1fr;gap:40px;align-items:center}
+.newsletter .eyebrow{color:#c8a96a}
+.newsletter h2{font-family:'Playfair Display',serif;color:#e2c47d;font-size:clamp(30px,3.4vw,42px);margin:6px 0 12px;line-height:1.15}
+.newsletter-texto p{color:rgba(245,241,232,.85);font-size:17px;line-height:1.6;margin:0}
+.newsletter-texto strong{color:#e2c47d}
+.newsletter-fila{display:flex;gap:10px}
+.newsletter-fila input{flex:1;min-width:0;padding:14px 18px;border-radius:999px;border:1px solid rgba(226,196,125,.4);background:rgba(255,255,255,.06);color:#f5f1e8;font:400 16px 'Lato',Arial,sans-serif}
+.newsletter-fila input::placeholder{color:rgba(245,241,232,.5)}
+.newsletter-fila .btn{white-space:nowrap}
+.newsletter-acepta{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:13px;line-height:1.5;color:rgba(245,241,232,.75);cursor:pointer}
+.newsletter-acepta input{width:17px;height:17px;margin-top:2px;flex:0 0 17px;accent-color:#c8a96a}
+.newsletter-acepta a{color:#e2c47d}
+.newsletter-msg{margin:12px 0 0;font-size:14px;line-height:1.5}
+.newsletter-msg.ok{color:#e2c47d}
+.newsletter-msg.error{color:#e5675e}
+.nl-trampa{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+@media(max-width:850px){.newsletter{padding:50px 22px}.newsletter-caja{grid-template-columns:1fr;gap:22px}.newsletter-fila{flex-direction:column}.newsletter-fila .btn{width:100%}}
+</style></head>
 
 <body id="top">
 
@@ -1616,6 +1650,29 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       </section>
 
 
+    <!-- Newsletter: alta con doble confirmación por email; el código de bienvenida solo vale en la primera compra -->
+    <section class="newsletter" id="newsletter">
+      <div class="newsletter-caja">
+        <div class="newsletter-texto">
+          <div class="eyebrow">Newsletter</div>
+          <h2>Únete a AURINEGRA</h2>
+          <p>Nuevos lotes, historias de la finca y recetas, sin saturarte.<span id="nl-oferta"> Y un <strong>10 % de descuento</strong> en tu primera compra.</span></p>
+        </div>
+        <form class="newsletter-form" id="newsletter-form" onsubmit="apuntarNewsletter(event)" novalidate>
+          <div class="newsletter-fila">
+            <input type="email" id="nl-email" placeholder="Tu email" autocomplete="email" maxlength="120" required aria-label="Tu email">
+            <button type="submit" class="btn btn-primary" id="nl-btn">Apuntarme</button>
+          </div>
+          <input type="text" name="web" id="nl-web" tabindex="-1" autocomplete="off" class="nl-trampa" aria-hidden="true">
+          <label class="newsletter-acepta">
+            <input type="checkbox" id="nl-acepta">
+            <span>Acepto recibir la newsletter de AURINEGRA y la <a href="politica-privacidad.html#newsletter">política de privacidad</a>. Puedes darte de baja cuando quieras.</span>
+          </label>
+          <p class="newsletter-msg" id="nl-msg" hidden></p>
+        </form>
+      </div>
+    </section>
+
     <section class="cream" id="contacto">
   <div class="section-head">
     <h2>Contacto</h2>
@@ -1846,6 +1903,45 @@ window.addEventListener("load", activarAnimacionesScroll);
   }
 
   window.addEventListener("load", mostrarBannerCookies);
+</script>
+
+<script>
+  // ---- Newsletter ----
+  // El % de bienvenida sale del panel (pestaña «Newsletter»); con 0 % no se anuncia descuento.
+  fetch("/api/config-marketing").then(r => r.ok ? r.json() : null).then(c => {
+    if (!c) return;
+    const oferta = document.getElementById("nl-oferta");
+    if (!(Number(c.descuentoBienvenida) > 0)) oferta.hidden = true;
+    else oferta.querySelector("strong").textContent = `${String(c.descuentoBienvenida).replace(".", ",")} % de descuento`;
+  }).catch(() => {});
+
+  async function apuntarNewsletter(evento) {
+    evento.preventDefault();
+    const msg = document.getElementById("nl-msg");
+    const btn = document.getElementById("nl-btn");
+    const email = document.getElementById("nl-email").value.trim();
+    const mostrar = (texto, tipo) => { msg.textContent = texto; msg.className = `newsletter-msg ${tipo}`; msg.hidden = false; };
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return mostrar("Escribe un email válido.", "error");
+    if (!document.getElementById("nl-acepta").checked) return mostrar("Marca la casilla para aceptar la política de privacidad.", "error");
+
+    btn.disabled = true;
+    try {
+      const r = await fetch("/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, acepta: true, web: document.getElementById("nl-web").value })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "No se pudo completar la suscripción.");
+      document.getElementById("newsletter-form").reset();
+      mostrar("¡Casi está! Te hemos enviado un email: pulsa el botón de confirmación para terminar (mira también en spam).", "ok");
+    } catch (error) {
+      mostrar(error.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
 </script>
 
 <script src="js/buscador.js" defer></script>

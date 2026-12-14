@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <title>Pedido confirmado | AURINEGRA</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="img/favicon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="robots" content="noindex">
   <style>
     body {
       margin: 0;
@@ -46,8 +51,8 @@
     <p>Gracias por tu compra en AURINEGRA.</p>
     <p>Hemos recibido tu pedido correctamente.</p>
     <p id="numero-pedido" hidden>Tu número de pedido: <strong></strong></p>
-    <p>Te enviaremos la factura por email y te avisaremos cuando tu pedido salga hacia tu dirección.</p>
-    <p>Podrás ver el estado de tu pedido, tu factura y el seguimiento del envío en <strong>Mis pedidos</strong>, solo con tu email.</p>
+    <p id="texto-factura">Te enviaremos la factura por email y te avisaremos cuando tu pedido salga hacia tu dirección.</p>
+    <p id="texto-mis-pedidos">Podrás ver el estado de tu pedido, tu factura y el seguimiento del envío en <strong>Mis pedidos</strong>, solo con tu email.</p>
     <a href="mis-pedidos.html">Mis pedidos</a>
     <a href="index.html" class="secundario">Volver al inicio</a>
   </div>
@@ -57,10 +62,16 @@
 
     // Número de pedido que pasa el servidor en la URL (?pedido=PED-2026-0001)
     const numero = new URLSearchParams(location.search).get("pedido");
-    if (numero && /^PED-\d{4}-\d{4,}$/.test(numero)) {
+    if (numero && /^(PED|REG)-\d{4}-\d{4,}$/.test(numero)) {
       const p = document.getElementById("numero-pedido");
       p.querySelector("strong").textContent = numero;
       p.hidden = false;
+    }
+    // Compra de una tarjeta regalo: no hay envío ni factura todavía
+    if (numero && /^REG-/.test(numero)) {
+      document.querySelector("h1").textContent = "Tarjeta regalo comprada";
+      document.getElementById("texto-factura").textContent = "Te mandamos por email el justificante con el código, y la persona a la que regalas lo recibirá en la fecha que elegiste.";
+      document.getElementById("texto-mis-pedidos").hidden = true;
     }
   </script>
 </body>

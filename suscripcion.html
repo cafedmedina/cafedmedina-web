@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi suscripción | AURINEGRA</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #11100f;
+      color: #f5f1e8;
+      font-family: 'Lato', Arial, sans-serif;
+    }
+    header {
+      padding: 26px 7%;
+      border-bottom: 1px solid rgba(226,196,125,.18);
+    }
+    header a {
+      font-family: 'Playfair Display', serif;
+      font-size: 30px;
+      font-weight: 800;
+      color: #e2c47d;
+      text-decoration: none;
+    }
+    main {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: 50px 22px;
+      text-align: center;
+    }
+    .caja { max-width: 560px; width: 100%; }
+    .eyebrow {
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 3px;
+      color: #c8a96a;
+      text-transform: uppercase;
+      margin: 0 0 12px;
+    }
+    h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(30px, 5vw, 42px);
+      color: #e2c47d;
+      margin: 0 0 16px;
+      line-height: 1.15;
+    }
+    p {
+      font-size: 16px;
+      line-height: 1.6;
+      color: rgba(245,241,232,.85);
+      margin: 0 0 18px;
+    }
+    .datos {
+      text-align: left;
+      margin: 0 0 26px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      border: 1px solid rgba(226,196,125,.25);
+      background: rgba(255,255,255,.03);
+    }
+    .datos div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid rgba(226,196,125,.10); font-size: 15px; }
+    .datos div:last-child { border-bottom: 0; }
+    .datos span:first-child { color: rgba(245,241,232,.65); }
+    .datos span:last-child { font-weight: 700; text-align: right; }
+    .botones {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 13px 26px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 15px;
+      text-decoration: none;
+      background: linear-gradient(135deg, #e2c47d, #c8a96a);
+      color: #1a1410;
+      border: 0;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn.secundario {
+      background: transparent;
+      color: #e2c47d;
+      border: 1px solid rgba(226,196,125,.6);
+    }
+    .btn[hidden] { display: none; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .msg { min-height: 1.6em; margin-top: 18px; font-size: 15px; }
+    .msg.error { color: #f0a58f; }
+    footer {
+      padding: 22px;
+      text-align: center;
+      font-size: 13px;
+      color: rgba(245,241,232,.6);
+      border-top: 1px solid rgba(226,196,125,.12);
+    }
+  </style>
+</head>
+<body>
+  <header><a href="/">AURINEGRA</a></header>
+
+  <main>
+    <div class="caja">
+      <p class="eyebrow">Suscripción mensual</p>
+      <h1 id="titulo">Cargando…</h1>
+      <p id="texto"></p>
+      <div class="datos" id="datos" hidden></div>
+      <div class="botones">
+        <button type="button" class="btn" id="btn-saltar" hidden onclick="accion('saltar')">Saltar el próximo envío</button>
+        <button type="button" class="btn" id="btn-reanudar" hidden onclick="accion('reanudar')">No saltar: quiero el próximo envío</button>
+        <button type="button" class="btn secundario" id="btn-cancelar" hidden onclick="accion('cancelar')">Cancelar la suscripción</button>
+      </div>
+      <p class="msg" id="msg"></p>
+      <p><a href="/tienda.html" style="color:#e2c47d">Ir a la tienda</a></p>
+    </div>
+  </main>
+
+  <script>
+    const token = new URLSearchParams(location.search).get("t") || "";
+    const euros = n => Number(n).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+    const fecha = iso => new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
+    const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    function pintar(s) {
+      const activa = s.estado === "activa";
+      document.getElementById("titulo").textContent = activa
+        ? `Hola${s.nombre ? ", " + s.nombre : ""}`
+        : (s.estado === "cancelada" ? "Suscripción cancelada" : "Suscripción en pausa");
+      document.getElementById("texto").textContent = activa
+        ? "Cada mes te enviamos 2 bolsas de 250 g de nuestro café, con tu descuento de suscriptor. Unos días antes de cada cobro te escribimos con el lote y el precio."
+        : (s.estado === "cancelada"
+            ? "No te cobraremos nada más. Si quieres volver, puedes suscribirte de nuevo desde la tienda."
+            : "No hemos podido cobrar el último envío. Escríbenos y lo resolvemos.");
+
+      const filas = [["Desde", fecha(s.desde)], ["Molienda", esc(s.molienda || "En grano")]];
+      if (activa) {
+        filas.push(["Próximo cobro", s.saltarProximo ? `${fecha(s.proximoCobro)} (lo saltas)` : fecha(s.proximoCobro)]);
+        if (s.aviso && !s.aviso.sinCafe) filas.push(["Próximo envío", `${esc(s.aviso.proceso || "")} · Lote ${esc(s.aviso.lote)} · ${euros(s.aviso.total)} con envío`]);
+        if (s.aviso && s.aviso.sinCafe) filas.push(["Próximo envío", "Este mes no hay café de 250 g disponible: no se cobra"]);
+      }
+      const datos = document.getElementById("datos");
+      datos.innerHTML = filas.map(f => `<div><span>${f[0]}</span><span>${f[1]}</span></div>`).join("");
+      datos.hidden = false;
+
+      document.getElementById("btn-saltar").hidden = !activa || s.saltarProximo;
+      document.getElementById("btn-reanudar").hidden = !activa || !s.saltarProximo;
+      document.getElementById("btn-cancelar").hidden = !activa;
+    }
+
+    function error(texto) {
+      const m = document.getElementById("msg");
+      m.className = "msg error";
+      m.textContent = texto;
+    }
+
+    async function cargar() {
+      if (!token) {
+        document.getElementById("titulo").textContent = "Enlace no válido";
+        document.getElementById("texto").textContent = "Usa el enlace que te enviamos por email para gestionar tu suscripción.";
+        return;
+      }
+      try {
+        const r = await fetch(`/api/suscripcion?t=${encodeURIComponent(token)}`);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "No se pudo cargar la suscripción.");
+        pintar(d);
+      } catch (e) {
+        document.getElementById("titulo").textContent = "Enlace no válido";
+        document.getElementById("texto").textContent = e.message;
+      }
+    }
+
+    async function accion(tipo) {
+      if (tipo === "cancelar" && !confirm("¿Seguro que quieres cancelar la suscripción? No te cobraremos nada más.")) return;
+      const botones = document.querySelectorAll(".botones .btn");
+      botones.forEach(b => b.disabled = true);
+      document.getElementById("msg").textContent = "";
+      try {
+        const r = await fetch(`/api/suscripcion/${tipo}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ t: token })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "No se pudo completar la acción.");
+        pintar(d);
+        const m = document.getElementById("msg");
+        m.className = "msg";
+        m.textContent = { saltar: "Hecho: este mes no te enviamos ni te cobramos nada.", reanudar: "Hecho: recibirás el próximo envío.", cancelar: "Suscripción cancelada." }[tipo];
+      } catch (e) {
+        error(e.message);
+      } finally {
+        botones.forEach(b => b.disabled = false);
+      }
+    }
+
+    cargar();
+  </script>
+
+  <footer>©2026 AURINEGRA · D’Medina Global Trade, S.L.</footer>
+</body>
+</html>

@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>Inventario y precios | AURINEGRA</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="img/favicon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -697,8 +701,14 @@
       min-height: 0;
     }
 
+    .interesado-row.newsletter-row { grid-template-columns: .8fr 1.6fr .8fr 1.6fr .4fr; }
+    .tabla-extras { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .tabla-extras th, .tabla-extras td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(0,0,0,.08); vertical-align: top; }
+    .tabla-extras th { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; opacity: .7; }
+    .tabla-extras-wrap { overflow-x: auto; }
+
     @media (max-width: 900px) {
-      .interesado-row { grid-template-columns: 1fr 1fr; }
+      .interesado-row, .interesado-row.newsletter-row { grid-template-columns: 1fr 1fr; }
       .interesado-row.head { display: none; }
     }
 
@@ -775,6 +785,8 @@
       <button class="tab-btn" id="tab-btn-clientes" onclick="cambiarTab('clientes')">Clientes</button>
       <button class="tab-btn" id="tab-btn-interesados" onclick="cambiarTab('interesados')">Interesados</button>
       <button class="tab-btn" id="tab-btn-profesionales" onclick="cambiarTab('profesionales')">Profesionales</button>
+      <button class="tab-btn" id="tab-btn-newsletter" onclick="cambiarTab('newsletter')">Newsletter</button>
+      <button class="tab-btn" id="tab-btn-extras" onclick="cambiarTab('extras')">Suscripción y regalos</button>
       <button class="tab-btn" id="tab-btn-tienda" onclick="cambiarTab('tienda')">Tienda</button>
       <button class="tab-btn" id="tab-btn-envio" onclick="cambiarTab('envio')">Envío</button>
       <button class="tab-btn" id="tab-btn-movimientos" onclick="cambiarTab('movimientos')">Movimientos</button>
@@ -882,6 +894,118 @@
         <button class="btn-secondary btn" onclick="descargarExcelProfesionales()">Descargar Excel</button>
       </div>
       <div id="profesionales-container"></div>
+    </div>
+
+    <!-- ===================== NEWSLETTER Y OPINIONES ===================== -->
+    <div id="tab-newsletter" hidden>
+      <p class="subtitle">
+        Quien se apunta en la página de inicio recibe un email para confirmar. Al confirmar le llega su código de bienvenida:
+        de un solo uso, solo para su primera compra (se comprueba por email y DNI) y con los días de validez que pongas aquí.
+        Se guarda al instante y no hace falta subir nada a GitHub.
+      </p>
+
+      <div class="box" style="margin:0;max-width:860px">
+        <div class="field-grid">
+          <div class="field">
+            <label>Descuento de bienvenida (%) · 0 = sin descuento</label>
+            <input type="number" id="mk-descuento" step="0.5" min="0" max="50">
+          </div>
+          <div class="field">
+            <label>Días de validez del código</label>
+            <input type="number" id="mk-dias" step="1" min="1" max="730">
+          </div>
+        </div>
+
+        <h3 style="margin:22px 0 6px">Opiniones en Google</h3>
+        <p class="subtitle" style="margin-top:0">
+          En Google Business Profile, pulsa «Pedir reseñas» y copia el enlace (empieza por https://g.page/r/…).
+          Con el enlace puesto, la tienda muestra «Opiniones de clientes en Google» y, a los días que indiques tras marcar
+          un pedido como enviado, al cliente le llega un email pidiéndole su opinión (una sola vez por pedido y solo para
+          pedidos enviados desde que guardes el enlace).
+        </p>
+        <div class="field-grid">
+          <div class="field" style="grid-column:1/-1">
+            <label>Enlace para dejar una reseña en Google</label>
+            <input type="url" id="mk-google" maxlength="300" placeholder="https://g.page/r/.../review">
+          </div>
+          <div class="field">
+            <label>Días después del envío para pedir la opinión</label>
+            <input type="number" id="mk-dias-resena" step="1" min="1" max="60">
+          </div>
+        </div>
+
+        <div class="save-bar" style="margin-top:20px;padding:0;border:none;background:transparent">
+          <button class="btn" id="save-mk-btn" onclick="guardarConfigMarketing()">Guardar</button>
+          <span id="mk-feedback"></span>
+        </div>
+      </div>
+
+      <h3 style="margin:32px 0 6px">Suscriptores</h3>
+      <div class="toolbar">
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="nl-solo-activos" checked onchange="renderNewsletter()"> Solo activos (confirmados y sin baja)</label>
+        <button class="btn-secondary btn" onclick="cargarNewsletter()">Actualizar lista</button>
+        <button class="btn-secondary btn" onclick="exportarNewsletter()">Exportar a Excel</button>
+      </div>
+      <div id="newsletter-container"></div>
+    </div>
+
+    <!-- ===================== SUSCRIPCIÓN Y TARJETAS REGALO ===================== -->
+    <div id="tab-extras" hidden>
+      <p class="subtitle">
+        Las dos cosas están <strong>apagadas</strong> hasta que marques la casilla y guardes: mientras tanto no se ven en la tienda.
+        Se guarda al instante y no hace falta subir nada a GitHub.
+      </p>
+
+      <div class="box" style="margin:0;max-width:860px">
+        <h3 style="margin:0 0 6px">Suscripción mensual (2 bolsas de 250 g)</h3>
+        <p class="subtitle" style="margin-top:0">
+          Se cobra cada mes con la tarjeta que el cliente guarda en el primer pago, al precio del lote que haya entonces
+          menos el descuento, más el envío. Unos días antes le llega un email con el lote y el importe, y puede saltar el mes o cancelar.
+          Si ese mes no hay café de 250 g con stock, no se cobra.
+        </p>
+        <div class="field-grid">
+          <div class="field" style="grid-column:1/-1">
+            <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="ex-sus-activa"> Ofrecer la suscripción en la tienda</label>
+          </div>
+          <div class="field">
+            <label>Descuento de suscriptor (%)</label>
+            <input type="number" id="ex-sus-descuento" step="0.5" min="0" max="30">
+          </div>
+          <div class="field">
+            <label>Días de aviso antes de cada cobro</label>
+            <input type="number" id="ex-sus-dias" step="1" min="2" max="15">
+          </div>
+        </div>
+
+        <h3 style="margin:22px 0 6px">Tarjetas regalo</h3>
+        <p class="subtitle" style="margin-top:0">
+          Valen el precio exacto de 1 a 6 bolsas de 250 g del lote elegido más el envío a Península. Funcionan como saldo en euros:
+          lo que no se gaste en un pedido se queda para otro hasta que caduquen. La factura se hace al canjearlas, con el café que se elija.
+        </p>
+        <div class="field-grid">
+          <div class="field" style="grid-column:1/-1">
+            <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="ex-reg-activa"> Vender tarjetas regalo en la tienda</label>
+          </div>
+          <div class="field">
+            <label>Caducidad (meses)</label>
+            <input type="number" id="ex-reg-meses" step="1" min="1" max="24">
+          </div>
+        </div>
+
+        <div class="save-bar" style="margin-top:20px;padding:0;border:none;background:transparent">
+          <button class="btn" id="save-ex-btn" onclick="guardarConfigExtras()">Guardar</button>
+          <span id="ex-feedback"></span>
+        </div>
+      </div>
+
+      <h3 style="margin:32px 0 6px">Suscripciones</h3>
+      <div class="toolbar">
+        <button class="btn-secondary btn" onclick="cargarExtras()">Actualizar</button>
+      </div>
+      <div id="suscripciones-container"></div>
+
+      <h3 style="margin:32px 0 6px">Tarjetas regalo vendidas</h3>
+      <div id="tarjetas-container"></div>
     </div>
 
     <!-- ===================== TIENDA ===================== -->
@@ -1232,7 +1356,7 @@
     }
 
     function cambiarTab(nombre) {
-      ["catalogo", "productores", "stock", "pedidos", "clientes", "interesados", "profesionales", "tienda", "envio", "movimientos"].forEach(t => {
+      ["catalogo", "productores", "stock", "pedidos", "clientes", "interesados", "profesionales", "newsletter", "extras", "tienda", "envio", "movimientos"].forEach(t => {
         document.getElementById(`tab-${t}`).hidden = (t !== nombre);
         document.getElementById(`tab-btn-${t}`).classList.toggle("active", t === nombre);
       });
@@ -1242,6 +1366,8 @@
       if (nombre === "clientes") cargarClientes();
       if (nombre === "interesados") cargarInteresados();
       if (nombre === "profesionales") cargarProfesionales();
+      if (nombre === "newsletter") { cargarConfigMarketing(); cargarNewsletter(); }
+      if (nombre === "extras") cargarExtras();
       if (nombre === "tienda") { cargarTienda(); cargarAvisoRasca(); }
       if (nombre === "envio") cargarConfigEnvio();
       if (nombre === "movimientos") cargarMovimientos();
@@ -2557,6 +2683,249 @@
       } catch (error) {
         container.innerHTML = `<p class="error-msg">${escaparHtml(error.message)}</p>`;
       }
+    }
+
+    // ---- Newsletter y opiniones ----
+    let newsletterCache = [];
+
+    function sinSesionAdmin() {
+      sessionStorage.removeItem("adminToken");
+      document.getElementById("admin-panel").hidden = true;
+      document.getElementById("login-box").hidden = false;
+    }
+
+    async function cargarConfigMarketing() {
+      const feedback = document.getElementById("mk-feedback");
+      feedback.className = "";
+      feedback.textContent = "";
+      try {
+        const r = await fetch("/api/config-marketing-admin", { headers: { "x-admin-token": getToken() } });
+        if (r.status === 401) return sinSesionAdmin();
+        const c = await r.json();
+        if (!r.ok) throw new Error(c.error || "No se pudo cargar la configuración");
+        document.getElementById("mk-descuento").value = c.descuentoBienvenida;
+        document.getElementById("mk-dias").value = c.diasValidezCodigo;
+        document.getElementById("mk-google").value = c.enlaceResenaGoogle || "";
+        document.getElementById("mk-dias-resena").value = c.diasTrasEnvioResena;
+      } catch (error) {
+        feedback.className = "error-msg";
+        feedback.textContent = error.message;
+      }
+    }
+
+    async function guardarConfigMarketing() {
+      const feedback = document.getElementById("mk-feedback");
+      const btn = document.getElementById("save-mk-btn");
+      btn.disabled = true;
+      feedback.className = "";
+      feedback.textContent = "Guardando...";
+      try {
+        const r = await fetch("/api/config-marketing", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "x-admin-token": getToken() },
+          body: JSON.stringify({
+            descuentoBienvenida: Number(document.getElementById("mk-descuento").value),
+            diasValidezCodigo: Number(document.getElementById("mk-dias").value),
+            enlaceResenaGoogle: document.getElementById("mk-google").value.trim(),
+            diasTrasEnvioResena: Number(document.getElementById("mk-dias-resena").value)
+          })
+        });
+        if (r.status === 401) return sinSesionAdmin();
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || "Error al guardar");
+        feedback.className = "success-msg";
+        feedback.textContent = "Guardado. Ya se aplica en la web.";
+      } catch (error) {
+        feedback.className = "error-msg";
+        feedback.textContent = error.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ---- Suscripción mensual y tarjetas regalo ----
+    const eurosAdmin = n => Number(n || 0).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+    const fechaAdmin = iso => iso ? new Date(iso).toLocaleDateString("es-ES") : "—";
+    let suscripcionesCache = [];
+
+    async function cargarExtras() {
+      const feedback = document.getElementById("ex-feedback");
+      feedback.className = "";
+      feedback.textContent = "";
+      const subs = document.getElementById("suscripciones-container");
+      const tarj = document.getElementById("tarjetas-container");
+      subs.innerHTML = tarj.innerHTML = `<p class="subtitle">Cargando...</p>`;
+      try {
+        const r = await fetch("/api/suscripciones-admin", { headers: { "x-admin-token": getToken() } });
+        if (r.status === 401) return sinSesionAdmin();
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || "No se pudo cargar");
+        const c = d.config;
+        document.getElementById("ex-sus-activa").checked = !!c.suscripcionesActivas;
+        document.getElementById("ex-sus-descuento").value = c.descuentoSuscripcion;
+        document.getElementById("ex-sus-dias").value = c.diasAvisoSuscripcion;
+        document.getElementById("ex-reg-activa").checked = !!c.regalosActivos;
+        document.getElementById("ex-reg-meses").value = c.caducidadRegaloMeses;
+        suscripcionesCache = d.suscripciones;
+
+        const estados = { activa: "Activa", cancelada: "Cancelada", pago_fallido: "Pago fallido", revisar: "Revisar (sin tarjeta guardada)" };
+        subs.innerHTML = d.suscripciones.length === 0
+          ? `<p class="subtitle">Todavía no hay suscripciones.</p>`
+          : `<p class="subtitle">${d.suscripciones.filter(s => s.estado === "activa").length} activas.</p>
+            <div class="tabla-extras-wrap"><table class="tabla-extras">
+            <tr><th>Desde</th><th>Cliente</th><th>Estado</th><th>Próximo cobro</th><th>Molienda</th><th>Cobros</th><th></th></tr>` +
+            d.suscripciones.map(s => `<tr>
+              <td>${fechaAdmin(s.fecha)}</td>
+              <td>${escaparHtml(((s.cliente && s.cliente.nombre) || "") + " " + ((s.cliente && s.cliente.apellidos) || ""))}<br><small>${escaparHtml((s.cliente && s.cliente.email) || "")}</small></td>
+              <td>${estados[s.estado] || escaparHtml(s.estado)}</td>
+              <td>${s.estado === "activa" ? fechaAdmin(s.proximoCobro) + (s.saltar === s.proximoCobro ? " (lo salta)" : "") : "—"}</td>
+              <td>${escaparHtml(s.molienda || "")}</td>
+              <td>${(s.historial || []).map(h => `${escaparHtml(h.pedido || "")} · ${eurosAdmin(h.importe)}${h.estado ? " · " + escaparHtml(h.estado) : ""}`).join("<br>")}</td>
+              <td>${s.estado !== "cancelada" ? `<button class="btn btn-secondary" onclick="cancelarSuscripcionAdmin('${s.id}')">Cancelar</button>` : ""}</td>
+            </tr>`).join("") + `</table></div>`;
+
+        tarj.innerHTML = d.tarjetas.length === 0
+          ? `<p class="subtitle">Todavía no se ha vendido ninguna tarjeta regalo.</p>`
+          : `<div class="tabla-extras-wrap"><table class="tabla-extras">
+            <tr><th>Pedido</th><th>Compra</th><th>Para</th><th>Código</th><th>Importe</th><th>Saldo</th><th>Caduca</th><th>Estado</th></tr>` +
+            d.tarjetas.map(t => `<tr>
+              <td>${escaparHtml(t.numeroPedido || "")}</td>
+              <td>${escaparHtml((t.comprador && t.comprador.email) || "")}</td>
+              <td>${escaparHtml((t.para && t.para.nombre) || "")}<br><small>${escaparHtml((t.para && t.para.email) || "")}</small></td>
+              <td>${escaparHtml(t.codigo || "—")}</td>
+              <td>${eurosAdmin(t.importe)}</td>
+              <td>${eurosAdmin(t.saldo)}${t.saldoLibre !== t.saldo ? `<br><small>libre ${eurosAdmin(t.saldoLibre)}</small>` : ""}</td>
+              <td>${fechaAdmin(t.caduca)}</td>
+              <td>${t.estado === "activa" ? (new Date(t.caduca) < new Date() ? "Caducada" : (t.enviadaDestinatario ? "Enviada" : "Programada " + fechaAdmin(t.fechaEnvio))) : escaparHtml(t.estado)}</td>
+            </tr>`).join("") + `</table></div>`;
+      } catch (error) {
+        subs.innerHTML = `<p class="error-msg">${escaparHtml(error.message)}</p>`;
+        tarj.innerHTML = "";
+      }
+    }
+
+    async function guardarConfigExtras() {
+      const feedback = document.getElementById("ex-feedback");
+      const btn = document.getElementById("save-ex-btn");
+      btn.disabled = true;
+      feedback.className = "";
+      feedback.textContent = "Guardando...";
+      try {
+        const r = await fetch("/api/config-extras", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "x-admin-token": getToken() },
+          body: JSON.stringify({
+            suscripcionesActivas: document.getElementById("ex-sus-activa").checked,
+            descuentoSuscripcion: Number(document.getElementById("ex-sus-descuento").value),
+            diasAvisoSuscripcion: Number(document.getElementById("ex-sus-dias").value),
+            regalosActivos: document.getElementById("ex-reg-activa").checked,
+            caducidadRegaloMeses: Number(document.getElementById("ex-reg-meses").value)
+          })
+        });
+        if (r.status === 401) return sinSesionAdmin();
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || "Error al guardar");
+        feedback.className = "success-msg";
+        feedback.textContent = "Guardado. Ya se aplica en la web.";
+      } catch (error) {
+        feedback.className = "error-msg";
+        feedback.textContent = error.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function cancelarSuscripcionAdmin(id) {
+      const s = suscripcionesCache.find(x => x.id === id);
+      if (!s || !confirm(`¿Cancelar la suscripción de ${s.cliente && s.cliente.email}? No se le cobrará nada más.`)) return;
+      try {
+        const r = await fetch(`/api/suscripciones-admin/${encodeURIComponent(id)}/cancelar`, { method: "POST", headers: { "x-admin-token": getToken() } });
+        if (r.status === 401) return sinSesionAdmin();
+        if (!r.ok) throw new Error("No se pudo cancelar");
+        await cargarExtras();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    async function cargarNewsletter() {
+      const container = document.getElementById("newsletter-container");
+      container.innerHTML = `<p class="subtitle">Cargando...</p>`;
+      try {
+        const r = await fetch("/api/newsletter", { headers: { "x-admin-token": getToken() } });
+        if (r.status === 401) return sinSesionAdmin();
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || "No se pudo cargar la lista");
+        newsletterCache = d;
+        renderNewsletter();
+      } catch (error) {
+        container.innerHTML = `<p class="error-msg">${escaparHtml(error.message)}</p>`;
+      }
+    }
+
+    function estadoSuscriptor(s) {
+      if (s.baja) return "Baja";
+      return s.confirmado ? "Activo" : "Sin confirmar";
+    }
+
+    function textoCodigoSuscriptor(s) {
+      if (!s.codigo) return "—";
+      return s.codigoUsado ? `${s.codigo} (usado en ${s.codigoUsado.pedido})` : s.codigo;
+    }
+
+    function renderNewsletter() {
+      const container = document.getElementById("newsletter-container");
+      const soloActivos = document.getElementById("nl-solo-activos").checked;
+      const lista = newsletterCache.filter(s => !soloActivos || (s.confirmado && !s.baja));
+      const activos = newsletterCache.filter(s => s.confirmado && !s.baja).length;
+
+      if (lista.length === 0) {
+        container.innerHTML = `<p class="subtitle">${newsletterCache.length === 0 ? "Todavía no se ha apuntado nadie." : "No hay suscriptores con este filtro."}</p>`;
+        return;
+      }
+
+      container.innerHTML = `<p class="subtitle">${activos} suscriptores activos.</p>
+        <div class="interesado-row head newsletter-row">
+          <div>Fecha</div><div>Email</div><div>Estado</div><div>Código de bienvenida</div><div></div>
+        </div>` + lista.map(s => `
+        <div class="interesado-row newsletter-row ${s.baja ? "avisado" : ""}">
+          <div>${new Date(s.fecha).toLocaleDateString("es-ES")}</div>
+          <div>${escaparHtml(s.email)}</div>
+          <div>${estadoSuscriptor(s)}</div>
+          <div>${escaparHtml(textoCodigoSuscriptor(s))}</div>
+          <div class="interesado-acciones">
+            <button class="btn btn-secondary" onclick="eliminarSuscriptor('${s.id}')" title="Borrar sus datos">✕</button>
+          </div>
+        </div>`).join("");
+    }
+
+    async function eliminarSuscriptor(id) {
+      const s = newsletterCache.find(x => x.id === id);
+      if (!s || !confirm(`¿Borrar a ${s.email} de la lista? Se eliminan sus datos (y su código, si no lo ha usado).`)) return;
+      try {
+        const r = await fetch(`/api/newsletter/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "x-admin-token": getToken() } });
+        if (r.status === 401) return sinSesionAdmin();
+        if (!r.ok) throw new Error("No se pudo borrar");
+        await cargarNewsletter();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    const HEADERS_NEWSLETTER = ["fecha", "email", "estado", "fechaConfirmacion", "fechaBaja", "codigo", "codigoUsado"];
+
+    async function exportarNewsletter() {
+      if (newsletterCache.length === 0) await cargarNewsletter();
+      const filas = newsletterCache.map(s => ({
+        fecha: new Date(s.fecha).toLocaleString("es-ES"),
+        email: s.email,
+        estado: estadoSuscriptor(s),
+        fechaConfirmacion: s.fechaConfirmacion ? new Date(s.fechaConfirmacion).toLocaleString("es-ES") : "",
+        fechaBaja: s.baja ? new Date(s.baja).toLocaleString("es-ES") : "",
+        codigo: s.codigo || "",
+        codigoUsado: s.codigoUsado ? s.codigoUsado.pedido : ""
+      }));
+      await descargarXLSX(`newsletter-aurinegra-${fechaParaArchivo()}.xlsx`, "Newsletter", HEADERS_NEWSLETTER, filas);
     }
 
     // ---- Solicitudes de profesionales ----

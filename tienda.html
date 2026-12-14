@@ -5,6 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <title>Tienda | AURINEGRA</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="img/favicon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="description" content="Compra café de especialidad AURINEGRA de Mistrató (Colombia), en grano o molido bajo pedido. Lotes con trazabilidad, puntuación SCA y envío a Península y Baleares.">
+  <link rel="canonical" href="https://aurinegracafe.com/tienda.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AURINEGRA">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:title" content="Tienda | AURINEGRA">
+  <meta property="og:description" content="Compra café de especialidad AURINEGRA de Mistrató (Colombia), en grano o molido bajo pedido. Lotes con trazabilidad, puntuación SCA y envío a Península y Baleares.">
+  <meta property="og:url" content="https://aurinegracafe.com/tienda.html">
+  <meta property="og:image" content="https://aurinegracafe.com/img/compartir-aurinegra.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -619,6 +635,33 @@
       padding: 10px 20px;
       font-size: 14px;
     }
+
+    /* Suscripción mensual y tarjeta regalo */
+    .extra-compra {
+      margin: 18px 0 0;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: var(--card);
+      border: 1px solid rgba(200,169,106,.30);
+      border-left: 4px solid var(--gold);
+      color: #4f3729;
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+    .extra-compra[hidden] { display: none; }
+    .extra-compra p { margin: 0 0 10px; }
+    .extra-titulo { font-weight: 900; font-size: 15px; color: #2f1b12; }
+    details.extra-compra summary { cursor: pointer; list-style-position: inside; }
+    details.extra-compra[open] summary { margin-bottom: 10px; }
+    .extra-etiqueta { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--gold); color: #2f1b12; font-size: 12px; }
+    .extra-precio { font-weight: 900; color: #2f1b12; }
+    .extra-form { display: grid; gap: 6px; margin-bottom: 12px; }
+    .extra-form label { font-size: 12px; font-weight: 700; margin-top: 4px; }
+    .extra-form input, .extra-form select, .extra-form textarea {
+      width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 10px;
+      border: 1px solid rgba(200,169,106,.55); background: #fff; font: inherit; color: #2f1b12;
+    }
+    .extra-compra .btn { min-height: 40px; padding: 10px 20px; font-size: 14px; }
 
     /* Avísame cuando esté disponible */
     .avisame form {
@@ -1425,7 +1468,23 @@ html body .page-back-wrap,html body .historia-back-wrap,html body .volver-wrap{p
 html body .page-back-link,html body .historia-back-link,html body .volver-link{display:inline-block !important;font-family:'Lato',Arial,sans-serif !important;font-size:18px !important;font-weight:900 !important;letter-spacing:.5px !important;line-height:1.6 !important;white-space:nowrap !important;text-decoration:none !important;margin:0 !important;padding:0 !important}
 @media(max-width:850px){html body .page-back-wrap,html body .historia-back-wrap,html body .volver-wrap{padding:14px 22px 0 !important}html body .page-back-link,html body .historia-back-link,html body .volver-link{font-size:16px !important}}
 @media(min-width:851px) and (max-width:1299px){html body #main-menu{gap:16px !important}html body #main-menu a{font-size:12px !important;letter-spacing:.7px !important}html body header:not(#_) .brand span{font-size:30px !important}}
-@media(min-width:851px) and (max-width:1099px){html body header:not(#_){padding-left:3% !important;padding-right:3% !important}html body #main-menu{gap:11px !important}html body #main-menu a{font-size:11px !important;letter-spacing:.3px !important}html body header:not(#_) .brand span{font-size:25px !important}}</style></head>
+@media(min-width:851px) and (max-width:1099px){html body header:not(#_){padding-left:3% !important;padding-right:3% !important}html body #main-menu{gap:11px !important}html body #main-menu a{font-size:11px !important;letter-spacing:.3px !important}html body header:not(#_) .brand span{font-size:25px !important}}</style><style id="estilo-info-producto">
+.info-producto{width:100%;padding:0;border-radius:18px;background:var(--card);border:1px solid rgba(200,169,106,.30);border-left:4px solid var(--gold);overflow:hidden}
+.info-producto summary{cursor:pointer;list-style:none;padding:14px 16px;font-weight:900;font-size:14px;color:#4f3729;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.info-producto summary::-webkit-details-marker{display:none}
+.info-producto summary::after{content:"+";font-size:20px;font-weight:400;color:var(--gold);line-height:1}
+.info-producto[open] summary::after{content:"−"}
+.info-producto dl{margin:0;padding:0 16px 14px;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13.5px;line-height:1.45;color:#4f3729}
+.info-producto dt{font-weight:900}
+.info-producto dd{margin:0}
+.precio-kg{color:var(--muted)}
+.opiniones-google{width:100%;display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:18px;background:var(--card);border:1px solid rgba(200,169,106,.30);border-left:4px solid var(--gold);text-decoration:none;color:#4f3729;font-size:13.5px;line-height:1.4}
+.opiniones-google[hidden]{display:none}
+.opiniones-google strong{display:block;font-size:14px;font-weight:900}
+.opiniones-estrellas{color:var(--gold);font-size:17px;letter-spacing:1px;white-space:nowrap}
+.opiniones-flecha{margin-left:auto;font-size:20px;color:var(--gold)}
+@media(max-width:850px){.info-producto dl{grid-template-columns:1fr;gap:2px}.info-producto dd{margin-bottom:8px}}
+</style></head>
 
 <body>
 
@@ -1524,6 +1583,26 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
             Recetas paso a paso para espresso, moka, filtro y prensa francesa: cantidades, molienda y el ajuste de tu molinillo.
           </span>
           <span class="preparacion-link-flecha" aria-hidden="true">→</span>
+        </a>
+        <!-- Información alimentaria obligatoria en venta a distancia (Reglamento UE 1169/2011, art. 14): lo mismo que la etiqueta de la bolsa -->
+        <details class="info-producto" id="info-producto">
+          <summary>Información del producto</summary>
+          <dl>
+            <dt>Denominación</dt><dd>Café tostado de especialidad, en grano (o molido bajo pedido).</dd>
+            <dt>Ingredientes</dt><dd>100 % café (100 % arábica).</dd>
+            <dt>Peso neto</dt><dd id="info-peso-neto">250 g, 500 g o 1 kg, según el formato elegido.</dd>
+            <dt>Origen</dt><dd>Colombia (Mistrató, Risaralda).</dd>
+            <dt>Conservación</dt><dd>Mantener en lugar fresco, seco y protegido de la luz. Una vez abierto, conservar bien cerrado.</dd>
+            <dt>Consumo preferente</dt><dd>Indicado en la bolsa (mes y año).</dd>
+            <dt>Comercializado por</dt><dd>D’Medina Global Trade S.L. · NIF B05653621<br>Vía Dos Castillas, 33, Ática 4, 1º · 28224 Pozuelo de Alarcón, Madrid (España)</dd>
+          </dl>
+        </details>
+
+        <!-- Opiniones en Google: solo se ve si en el panel (pestaña «Newsletter») está el enlace de Google -->
+        <a class="opiniones-google" id="opiniones-google" href="#" target="_blank" rel="noopener" hidden>
+          <span class="opiniones-estrellas" aria-hidden="true">★★★★★</span>
+          <span><strong>Opiniones de clientes en Google</strong>Léelas o deja la tuya</span>
+          <span class="opiniones-flecha" aria-hidden="true">→</span>
         </a>
       </div>
 
@@ -1645,6 +1724,33 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
               Añadir al carrito
             </button>
           </div>
+
+          <!-- Suscripción mensual y tarjeta regalo: solo se ven si están activadas en el panel (pestaña «Suscripción y regalos») -->
+          <div class="extra-compra" id="extra-suscripcion" hidden>
+            <p class="extra-titulo">Suscripción mensual <span class="extra-etiqueta" id="sus-etiqueta">−5 %</span></p>
+            <p>Recibe <strong>2 bolsas de 250 g</strong> de este café cada mes, con el descuento de suscriptor. Te avisamos unos días antes de cada cobro con el lote y el precio, y puedes saltar un mes o cancelar cuando quieras.</p>
+            <p class="extra-precio" id="sus-precio"></p>
+            <button class="btn" type="button" id="sus-btn" onclick="añadirSuscripcion()">Suscribirme</button>
+          </div>
+
+          <details class="extra-compra" id="extra-regalo" hidden>
+            <summary class="extra-titulo">🎁 Regalar café · tarjeta regalo</summary>
+            <p>La persona que elijas recibe por email un código con el importe exacto del café y el envío, para canjearlo en la tienda. Caduca a los <span id="reg-meses">3</span> meses.</p>
+            <div class="extra-form">
+              <label for="reg-bolsas">Bolsas de 250 g de este café</label>
+              <select id="reg-bolsas" onchange="actualizarPrecioRegalo()"></select>
+              <label for="reg-nombre">Para (nombre)</label>
+              <input type="text" id="reg-nombre" maxlength="80" autocomplete="off">
+              <label for="reg-email">Su email</label>
+              <input type="email" id="reg-email" maxlength="120" autocomplete="off" inputmode="email">
+              <label for="reg-mensaje">Tu mensaje (opcional)</label>
+              <textarea id="reg-mensaje" maxlength="500" rows="3"></textarea>
+              <label for="reg-fecha">¿Cuándo se lo enviamos? (vacío = en cuanto pagues)</label>
+              <input type="date" id="reg-fecha">
+            </div>
+            <p class="extra-precio" id="reg-precio"></p>
+            <button class="btn" type="button" id="reg-btn" onclick="añadirRegalo()">Añadir tarjeta regalo al carrito</button>
+          </details>
 
         </div>
       </div>
@@ -2083,6 +2189,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
     }
 
     function actualizarPrecioYStock() {
+      if (typeof actualizarExtras === "function") actualizarExtras();
       const lote = loteSeleccionado();
       const peso = document.getElementById("peso").value;
       const cantidad = Math.max(1, Number(document.getElementById("cantidad").value) || 1);
@@ -2110,7 +2217,13 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
 
       const precioUnitario = lote.precios[peso];
       document.getElementById("precio").textContent = formatEUR(precioUnitario * cantidad);
-      document.getElementById("stock-info").textContent = "Impuestos incluidos";
+      // Precio por kilo (obligatorio al vender por peso, RD 3423/2000)
+      const gramos = Number(peso) || 0;
+      const precioKg = gramos ? precioUnitario / (gramos / 1000) : 0;
+      document.getElementById("stock-info").innerHTML = "Impuestos incluidos" +
+        (precioKg ? ` · <span class="precio-kg">${formatEUR(precioKg)}/kg</span>` : "");
+      const pesoNeto = document.getElementById("info-peso-neto");
+      if (pesoNeto && gramos) pesoNeto.textContent = gramos >= 1000 ? `${gramos / 1000} kg` : `${gramos} g`;
 
       const unidadesEnStock = Number((lote.stock && lote.stock[peso]) || 0);
       const unidadesYaReservadas = unidadesEnCarritoDeLoteFormato(lote.codigo, peso);
@@ -2303,6 +2416,10 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       };
 
       const carritoActual = JSON.parse(localStorage.getItem("carrito")) || [];
+      if (carritoTieneEspecial(carritoActual)) {
+        alert("Tienes una suscripción o una tarjeta regalo en el carrito: se pagan solas. Termina ese pago primero o quítala del carrito.");
+        return;
+      }
       const lineaExistente = carritoActual.find(item => esMismaLinea(item, datosLinea));
 
       const cantidadFinal = (lineaExistente ? Number(lineaExistente.cantidad) : 0) + cantidad;
@@ -2364,6 +2481,130 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       }
     }
 
+    // ---- Suscripción mensual y tarjeta regalo (se activan en el panel) ----
+    let configExtras = null;
+
+    function carritoTieneEspecial(lista) {
+      return lista.some(i => i && (i.tipo === "suscripcion" || i.tipo === "regalo"));
+    }
+
+    function precioBolsaSuscripcion(lote) {
+      const pct = Number(configExtras && configExtras.descuentoSuscripcion) || 0;
+      return Math.round(Number(lote.precios["250"]) * (1 - pct / 100) * 100) / 100;
+    }
+
+    function actualizarExtras() {
+      if (!configExtras) return;
+      const lote = loteSeleccionado();
+      const hay250 = !!(lote && vendible(lote, "250"));
+
+      const sus = document.getElementById("extra-suscripcion");
+      sus.hidden = !(configExtras.suscripcionesActivas && hay250 && Number((lote.stock && lote.stock["250"]) || 0) >= 2);
+      if (!sus.hidden) {
+        const pct = Number(configExtras.descuentoSuscripcion) || 0;
+        const bolsa = precioBolsaSuscripcion(lote);
+        document.getElementById("sus-etiqueta").textContent = `−${String(pct).replace(".", ",")} %`;
+        document.getElementById("sus-precio").textContent = `${formatEUR(bolsa * 2)} al mes (2 × ${formatEUR(bolsa)}) + envío`;
+      }
+
+      const reg = document.getElementById("extra-regalo");
+      reg.hidden = !(configExtras.regalosActivos && hay250);
+      if (!reg.hidden) actualizarPrecioRegalo();
+    }
+
+    let precioRegaloActual = null;
+    let consultaRegalo = 0;
+    async function actualizarPrecioRegalo() {
+      const lote = loteSeleccionado();
+      const bolsas = Number(document.getElementById("reg-bolsas").value) || 1;
+      const salida = document.getElementById("reg-precio");
+      const n = ++consultaRegalo;
+      precioRegaloActual = null;
+      salida.textContent = "Calculando…";
+      try {
+        const r = await fetch(`/api/regalo/precio?lote=${encodeURIComponent(lote.codigo)}&bolsas=${bolsas}`);
+        const p = await r.json();
+        if (n !== consultaRegalo) return;
+        if (!r.ok) throw new Error(p.error || "");
+        precioRegaloActual = p.total;
+        salida.textContent = `${formatEUR(p.total)}` + (p.envio ? ` (café ${formatEUR(p.cafe)} + envío ${formatEUR(p.envio)})` : " (envío incluido)");
+      } catch (e) {
+        if (n === consultaRegalo) salida.textContent = "No se pudo calcular el precio. Recarga la página.";
+      }
+    }
+
+    function dejarSoloEnCarrito(item) {
+      const actual = JSON.parse(localStorage.getItem("carrito")) || [];
+      if (actual.length && !confirm("La suscripción y la tarjeta regalo se pagan solas, sin otros productos. ¿Vaciamos el carrito y la añadimos?")) return false;
+      localStorage.setItem("carrito", JSON.stringify([item]));
+      location.href = "carrito.html";
+      return true;
+    }
+
+    function añadirSuscripcion() {
+      const lote = loteSeleccionado();
+      if (!lote || !vendible(lote, "250")) return;
+      const molienda = moliendaElegida();
+      if (molienda === null) {
+        const sel = document.getElementById("molienda");
+        sel.classList.add("invalid");
+        sel.focus();
+        alert("Elige el tipo de molienda según tu cafetera.");
+        return;
+      }
+      dejarSoloEnCarrito({
+        tipo: "suscripcion",
+        nombre: NOMBRE_PRODUCTO,
+        proceso: lote.proceso,
+        lote: lote.codigo,
+        cosecha: lote.cosecha,
+        peso: "250",
+        molienda,
+        tueste: (tuestes[lote.tueste] || {}).nombre || "",
+        cantidad: 2,
+        precio: precioBolsaSuscripcion(lote)
+      });
+    }
+
+    function añadirRegalo() {
+      const lote = loteSeleccionado();
+      const nombre = document.getElementById("reg-nombre").value.trim();
+      const email = document.getElementById("reg-email").value.trim();
+      if (!lote || precioRegaloActual === null) return alert("Espera a que se calcule el precio.");
+      if (!nombre) return alert("Escribe el nombre de la persona a la que regalas.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert("Escribe un email válido para enviarle el regalo.");
+      const bolsas = Number(document.getElementById("reg-bolsas").value) || 1;
+      dejarSoloEnCarrito({
+        tipo: "regalo",
+        nombre: "Tarjeta regalo AURINEGRA",
+        proceso: lote.proceso,
+        lote: lote.codigo,
+        bolsas,
+        para: { nombre, email },
+        mensaje: document.getElementById("reg-mensaje").value.trim(),
+        fechaEnvio: document.getElementById("reg-fecha").value || "",
+        cantidad: 1,
+        precio: precioRegaloActual
+      });
+    }
+
+    async function cargarExtras() {
+      try {
+        const r = await fetch("/api/config-extras");
+        if (!r.ok) return;
+        configExtras = await r.json();
+        const sel = document.getElementById("reg-bolsas");
+        const max = Number(configExtras.maxBolsasRegalo) || 6;
+        sel.innerHTML = Array.from({ length: max }, (_, i) => `<option value="${i + 1}">${i + 1} ${i ? "bolsas" : "bolsa"} de 250 g</option>`).join("");
+        document.getElementById("reg-meses").textContent = configExtras.caducidadRegaloMeses || 3;
+        const hoy = new Date();
+        document.getElementById("reg-fecha").min = hoy.toISOString().slice(0, 10);
+        hoy.setFullYear(hoy.getFullYear() + 1);
+        document.getElementById("reg-fecha").max = hoy.toISOString().slice(0, 10);
+        actualizarExtras();
+      } catch (e) {}
+    }
+
     (async function init() {
       await cargarLotes();
       await cargarPublicacion();
@@ -2380,6 +2621,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         onLoteChange();
       }
       actualizarIconoCarrito();
+      cargarExtras();
     })();
   </script>
 
@@ -2472,6 +2714,16 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
   <p class="zoom-ayuda" id="zoom-ayuda">Toca la bolsa para leer la etiqueta</p>
 </div>
 
+<script>
+  // Enlace a las opiniones de Google (se configura en el panel; sin enlace no se muestra)
+  fetch("/api/config-marketing").then(r => r.ok ? r.json() : null).then(c => {
+    const a = document.getElementById("opiniones-google");
+    if (a && c && /^https:\/\//.test(c.enlaceResenaGoogle || "")) {
+      a.href = c.enlaceResenaGoogle;
+      a.hidden = false;
+    }
+  }).catch(() => {});
+</script>
 <script src="js/buscador.js" defer></script>
 </body>
 </html>

@@ -13,6 +13,39 @@ const app = express();
 
 app.use(cors());
 
+// Para Google: qué puede leer (robots.txt) y qué páginas hay (sitemap.xml). Van antes del filtro de privacidad,
+// que no deja salir archivos .txt ni .xml.
+const DOMINIO_WEB = "https://aurinegracafe.com";
+const PAGINAS_SITEMAP = [
+  "", "tienda.html", "pasaporte.html", "historia.html", "preparacion.html", "contacto.html",
+  "preguntas-frecuentes.html", "condiciones-venta.html", "aviso-legal.html",
+  "politica-privacidad.html", "politica-cookies.html"
+];
+
+app.get("/robots.txt", (req, res) => {
+  res.type("text/plain").send([
+    "User-agent: *",
+    "Disallow: /admin.html",
+    "Disallow: /carrito.html",
+    "Disallow: /mis-pedidos.html",
+    "Disallow: /success.html",
+    "Disallow: /cancel.html",
+    "Disallow: /contenido-exclusivo.html",
+    "Disallow: /ficha-cata.html",
+    "Disallow: /api/",
+    "",
+    `Sitemap: ${DOMINIO_WEB}/sitemap.xml`,
+    ""
+  ].join("\n"));
+});
+
+app.get("/sitemap.xml", (req, res) => {
+  const urls = PAGINAS_SITEMAP.map(p => `  <url><loc>${DOMINIO_WEB}/${p}</loc></url>`).join("\n");
+  res.type("application/xml").send(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+  );
+});
+
 // Solo se publica lo que la web necesita (páginas, imágenes y vídeos). Todo lo demás queda privado:
 // código (server.js), datos (data/), dependencias, Excel/PDF internos y las fichas de cata
 // (cata/<codigo>.pdf), que solo se ven desde ficha-cata.html a través de /api/cata/:codigo.
@@ -1977,7 +2010,8 @@ function construirLineasFactura(pedido) {
   const lineas = pedido.items.map(item => {
     const precioConIva = Number(item.precioUnitario);
     return {
-      descripcion: `${item.nombre} · Lote ${item.lote} · ${etiquetaPeso(item.peso)} · ${item.molienda} · ${item.tueste}`,
+      descripcion: `${item.nombre} · Lote ${item.lote} · ${etiquetaPeso(item.peso)} · ${item.molienda} · ${item.tueste}` +
+        (item.descuentoPorcentaje ? ` · Dto. ${item.suscripcion ? "suscripción" : "bienvenida"} ${item.descuentoPorcentaje} %` : ""),
       cantidad: item.cantidad,
       precioUnitarioSinIva: Math.round((precioConIva / (1 + IVA_TIPO)) * 100) / 100,
       tipoIva: IVA_TIPO,
@@ -2925,6 +2959,12 @@ function validarClienteServidor(cliente) {
 
 // Stripe confirma que el pago se ha cobrado de verdad: aquí (y solo aquí) se reserva el stock y se registra el movimiento.
 async function confirmarPagoPedido(session) {
+  // Compra de una tarjeta regalo: no es un pedido de café (no reserva stock ni factura aún)
+  if (session.metadata && session.metadata.tipo === "regalo") {
+    await activarTarjetaRegalo(session);
+    return;
+  }
+
   const pedidos = await leerPedidos();
   const pedido = pedidos.find(p => p.id === session.id);
 
@@ -2935,6 +2975,25 @@ async function confirmarPagoPedido(session) {
 
   if (pedido.estadoPago === "pagado") {
     return; // Stripe puede reenviar el mismo evento más de una vez: no reservamos dos veces
+  }
+
+  // Pago confirmado: si llevaba código de bienvenida, queda gastado
+  try {
+    await marcarCodigoBienvenidaUsado(pedido);
+  } catch (error) {
+    console.error(`No se pudo marcar como usado el código del pedido ${pedido.numeroPedido || pedido.id}:`, error.message);
+  }
+  // Si se pagó (en parte) con tarjeta regalo, el saldo retenido se gasta
+  try {
+    await consumirSaldoRegalo(pedido);
+  } catch (error) {
+    console.error(`No se pudo descontar el saldo regalo del pedido ${pedido.numeroPedido || pedido.id}:`, error.message);
+  }
+  // Primer mes de una suscripción: se da de alta con la tarjeta guardada
+  try {
+    await crearSuscripcionDesdePedido(pedido, session);
+  } catch (error) {
+    console.error(`No se pudo crear la suscripción del pedido ${pedido.numeroPedido || pedido.id}:`, error.message);
   }
 
   const stockReal = await leerStockReal();
@@ -2984,7 +3043,7 @@ async function confirmarPagoPedido(session) {
   pedido.estadoPago = "pagado";
   pedido.estadoPreparacion = pedido.estadoPreparacion || "pendiente";
   pedido.referenciaPago = {
-    proveedor: "stripe",
+    proveedor: String(session.id).startsWith("reg_") ? "tarjeta_regalo" : "stripe",
     sessionId: session.id,
     paymentIntentId: session.payment_intent || null
   };
@@ -3018,6 +3077,13 @@ async function confirmarPagoPedido(session) {
 
 // La sesión de pago caducó sin que el cliente pagara: como ya no se reserva nada al crearla, solo hay que marcar el pedido.
 async function cancelarPedidoExpirado(session) {
+  await liberarSaldoRegalo(session.id);
+  if (session.metadata && session.metadata.tipo === "regalo") {
+    const tarjetas = await leerTarjetasRegalo();
+    const t = tarjetas.find(x => x.sessionId === session.id && x.estado === "pendiente_pago");
+    if (t) { t.estado = "cancelada"; await redisSet("tarjetas_regalo", tarjetas); }
+    return;
+  }
   const pedidos = await leerPedidos();
   const pedido = pedidos.find(p => p.id === session.id);
 
@@ -3067,6 +3133,7 @@ async function marcarEsperandoTransferencia(session) {
 
 // La transferencia no llegó (o el pago diferido falló): el pedido se cancela.
 async function cancelarPedidoPagoFallido(session) {
+  await liberarSaldoRegalo(session.id);
   const pedidos = await leerPedidos();
   const pedido = pedidos.find(p => p.id === session.id);
 
@@ -3141,6 +3208,26 @@ app.post("/create-checkout-session", async (req, res) => {
       }
     } catch (error) {
       console.error("No se pudo comprobar el titular del DNI/CIF (se continúa con el pago):", error);
+    }
+
+    // Suscripción y tarjeta regalo se compran solas (no se mezclan con otros productos en el mismo pago)
+    const especiales = carrito.filter(i => i && (i.tipo === "suscripcion" || i.tipo === "regalo"));
+    let esSuscripcion = false;
+    if (especiales.length) {
+      if (carrito.length !== 1) {
+        return res.status(400).json({ error: "La suscripción y la tarjeta regalo se pagan solas: termina primero tu otra compra o quítala del carrito." });
+      }
+      const extras = await leerConfigExtras();
+      if (carrito[0].tipo === "regalo") {
+        if (!extras.regalosActivos) return res.status(400).json({ error: "Las tarjetas regalo no están disponibles ahora mismo." });
+        return await crearPagoTarjetaRegalo(res, carrito[0], cliente, extras);
+      }
+      if (!extras.suscripcionesActivas) return res.status(400).json({ error: "La suscripción no está disponible ahora mismo." });
+      if (req.body.codigoDescuento) return res.status(400).json({ error: "La suscripción ya lleva su descuento y no se puede usar con otros códigos." });
+      // La suscripción es siempre 2 bolsas de 250 g (el servidor lo fija, no el navegador)
+      carrito[0].peso = PESO_SUSCRIPCION;
+      carrito[0].cantidad = BOLSAS_SUSCRIPCION;
+      esSuscripcion = true;
     }
 
     const catalogo = await leerCatalogo();
@@ -3220,6 +3307,40 @@ app.post("/create-checkout-session", async (req, res) => {
       }
     }
 
+    // Código de bienvenida de la newsletter: se vuelve a comprobar aquí (primera compra, sin usar, sin caducar).
+    // El descuento se aplica al precio de cada bolsa, así la factura, VERI*FACTU y Stripe cuadran solos.
+    let descuento = null;
+    if (esSuscripcion) {
+      const pct = Number((await leerConfigExtras()).descuentoSuscripcion);
+      for (const li of lineItems) {
+        const original = li.precioUnitario;
+        const rebajado = redondear2(original * (1 - pct / 100));
+        li.precioOriginal = original;
+        li.precioUnitario = rebajado;
+        li.lineItem.price_data.unit_amount = Math.round(rebajado * 100);
+        li.lineItem.price_data.product_data.name = `${EMPRESA.nombreComercial} · Suscripción mensual (1.er mes)`;
+        li.lineItem.price_data.product_data.description += ` · Descuento suscripción ${pct} %`;
+      }
+      descuento = { tipo: "suscripcion", porcentaje: pct, importe: redondear2(lineItems.reduce((s, li) => s + (li.precioOriginal - li.precioUnitario) * li.cantidad, 0)) };
+    } else if (req.body.codigoDescuento && !/^REGALO-/i.test(String(req.body.codigoDescuento).trim())) {
+      try {
+        const valido = await validarCodigoBienvenida(req.body.codigoDescuento, cliente);
+        let importe = 0;
+        for (const li of lineItems) {
+          const original = li.precioUnitario;
+          const rebajado = Math.round(original * (1 - valido.porcentaje / 100) * 100) / 100;
+          importe += (original - rebajado) * li.cantidad;
+          li.precioOriginal = original;
+          li.precioUnitario = rebajado;
+          li.lineItem.price_data.unit_amount = Math.round(rebajado * 100);
+          li.lineItem.price_data.product_data.description += ` · Descuento bienvenida ${valido.porcentaje} %`;
+        }
+        descuento = { tipo: "bienvenida", codigo: valido.codigo, porcentaje: valido.porcentaje, importe: Math.round(importe * 100) / 100 };
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+    }
+
     // El importe del café (con su 10% de IVA) decide si hay portes: nunca nos fiamos de lo que
     // calculó el navegador, se recalcula aquí con los precios reales del catálogo.
     const totalCafe = lineItems.reduce((suma, li) => suma + li.precioUnitario * li.cantidad, 0);
@@ -3281,18 +3402,15 @@ app.post("/create-checkout-session", async (req, res) => {
       }
     };
 
-    const session = await stripe.checkout.sessions.create(datosSesion);
+    // Suscripción: solo tarjeta, y Stripe la guarda para cobrar los meses siguientes sin que el cliente vuelva a entrar
+    if (esSuscripcion) {
+      datosSesion.payment_method_types = ["card"];
+      datosSesion.customer_creation = "always";
+      datosSesion.payment_intent_data.setup_future_usage = "off_session";
+      datosSesion.custom_text.submit.message = `Pedido ${numeroPedido}. Suscripción mensual: guardaremos tu tarjeta para los próximos envíos; te avisaremos ${(await leerConfigExtras()).diasAvisoSuscripcion} días antes de cada cobro y puedes cancelarla cuando quieras.`;
+    }
 
-    // IMPORTANTE: aquí NO se reserva stock ni se crea movimiento todavía.
-    // El pedido queda "pendiente_pago" hasta que Stripe confirme el cobro por webhook
-    // (evento checkout.session.completed) — así nunca se bloquea stock por pagos
-    // abandonados o fallidos.
-    //
-    // numeroPedido es solo una referencia legible (PED-2026-0001...) para mostrar al cliente
-    // y en el panel admin: el id real de Stripe (cs_test_... / cs_live_...) nunca debe mostrarse.
-    const pedidos = await leerPedidos();
-    pedidos.push({
-      id: session.id,
+    const datosPedido = () => ({
       numeroPedido,
       fecha: new Date().toISOString(),
       estadoPago: "pendiente_pago",
@@ -3308,10 +3426,81 @@ app.post("/create-checkout-session", async (req, res) => {
         molienda: li.item.molienda,
         tueste: etiquetaTueste(li.lote),
         cantidad: li.cantidad,
-        precioUnitario: li.precioUnitario
+        precioUnitario: li.precioUnitario,
+        ...(descuento ? { precioOriginal: li.precioOriginal, descuentoPorcentaje: descuento.porcentaje } : {}),
+        ...(esSuscripcion ? { suscripcion: true } : {})
       })),
-      envio
+      envio,
+      ...(descuento ? { descuento } : {}),
+      ...(esSuscripcion ? { suscripcionNueva: true, origen: "suscripcion" } : {})
     });
+
+    // Tarjeta regalo: el saldo se descuenta del total (café + envío). Si lo cubre entero, el pedido queda
+    // pagado sin pasar por Stripe; si no, se paga la diferencia con un cupón de un solo uso.
+    const codigoRegalo = !esSuscripcion && req.body.codigoDescuento && /^REGALO-/i.test(String(req.body.codigoDescuento).trim())
+      ? normalizarCodigo(req.body.codigoDescuento) : null;
+    if (codigoRegalo) {
+      const totalConEnvio = redondear2(totalCafe + (envio.gratuito ? 0 : envio.total));
+      let resultado;
+      try {
+        resultado = await conBloqueo(`bloqueo:regalo:${codigoRegalo}`, async () => {
+          const { tarjetas, t, libre } = await validarTarjetaRegalo(codigoRegalo);
+          let usar = redondear2(Math.min(libre, totalConEnvio));
+          const resto = redondear2(totalConEnvio - usar);
+          // Stripe no cobra menos de 0,50 €: si quedaran unos céntimos, se usa algo menos de saldo
+          if (resto > 0 && resto < COBRO_MINIMO_STRIPE) usar = redondear2(totalConEnvio - COBRO_MINIMO_STRIPE);
+          const pago = { codigo: t.codigo, importe: usar, restoPagado: redondear2(totalConEnvio - usar) };
+
+          if (pago.restoPagado <= 0) {
+            const id = `reg_${crypto.randomUUID()}`;
+            t.retenciones = (t.retenciones || []).concat({ pedidoId: id, importe: usar, hasta: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
+            await redisSet("tarjetas_regalo", tarjetas);
+            const pedidos = await leerPedidos();
+            pedidos.push({ id, ...datosPedido(), pagoTarjetaRegalo: pago });
+            await redisSet("pedidos", pedidos);
+            return { completo: true, id };
+          }
+
+          const cupon = await stripe.coupons.create({
+            amount_off: Math.round(usar * 100),
+            currency: "eur",
+            duration: "once",
+            max_redemptions: 1,
+            name: `Tarjeta regalo ${t.codigo}`.slice(0, 40)
+          });
+          datosSesion.discounts = [{ coupon: cupon.id }];
+          datosSesion.expires_at = Math.floor(Date.now() / 1000) + 60 * 60;
+          datosSesion.custom_text.submit.message = `Pedido ${numeroPedido}. Se han descontado ${formatoEuros(usar)} de tu tarjeta regalo.`;
+          const session = await stripe.checkout.sessions.create(datosSesion);
+          t.retenciones = (t.retenciones || []).concat({ pedidoId: session.id, importe: usar, hasta: new Date(Date.now() + 65 * 60 * 1000).toISOString() });
+          await redisSet("tarjetas_regalo", tarjetas);
+          const pedidos = await leerPedidos();
+          pedidos.push({ id: session.id, ...datosPedido(), pagoTarjetaRegalo: { ...pago, cupon: cupon.id } });
+          await redisSet("pedidos", pedidos);
+          return { completo: false, id: session.id };
+        });
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+
+      if (resultado.completo) {
+        await confirmarPagoPedido({ id: resultado.id, payment_intent: null, metadata: {} });
+        return res.json({ pagadoConRegalo: true, numeroPedido });
+      }
+      return res.json({ id: resultado.id });
+    }
+
+    const session = await stripe.checkout.sessions.create(datosSesion);
+
+    // IMPORTANTE: aquí NO se reserva stock ni se crea movimiento todavía.
+    // El pedido queda "pendiente_pago" hasta que Stripe confirme el cobro por webhook
+    // (evento checkout.session.completed) — así nunca se bloquea stock por pagos
+    // abandonados o fallidos.
+    //
+    // numeroPedido es solo una referencia legible (PED-2026-0001...) para mostrar al cliente
+    // y en el panel admin: el id real de Stripe (cs_test_... / cs_live_...) nunca debe mostrarse.
+    const pedidos = await leerPedidos();
+    pedidos.push({ id: session.id, ...datosPedido() });
     await redisSet("pedidos", pedidos);
 
     res.json({ id: session.id });
@@ -3323,6 +3512,1017 @@ app.post("/create-checkout-session", async (req, res) => {
 });
 
 
+
+// ---- NEWSLETTER, DESCUENTO DE BIENVENIDA Y OPINIONES EN GOOGLE ----
+// Alta en dos pasos (doble confirmación): la persona deja su email, le llega un enlace y solo al pulsarlo queda
+// suscrita y recibe su código de bienvenida. El código es de un solo uso y solo vale si es su PRIMERA compra
+// (ni el email ni el DNI han comprado antes). Los suscriptores se guardan en Redis («newsletter»).
+// Opiniones: unos días después de marcar un pedido como enviado se pide al cliente su opinión en Google
+// (solo si en el panel hay un enlace de reseña de Google, y solo para pedidos enviados desde que se configuró).
+const CONFIG_MARKETING_DEFECTO = {
+  descuentoBienvenida: 10,      // % de descuento del código de bienvenida
+  diasValidezCodigo: 90,        // días que vale el código desde que se confirma la suscripción
+  enlaceResenaGoogle: "",       // enlace «Pedir reseñas» de Google Business Profile
+  diasTrasEnvioResena: 7,       // días después del envío para pedir la opinión
+  resenasDesde: null            // fecha desde la que se piden opiniones (se pone sola al guardar el enlace)
+};
+const MAX_SUSCRIPTORES = 20000;
+const ESTADOS_PAGADO = ["pagado", "pagado_sin_stock"];
+
+async function leerConfigMarketing() {
+  return { ...CONFIG_MARKETING_DEFECTO, ...(await redisGet("config_marketing", {})) };
+}
+
+async function leerSuscriptores() { return redisGet("newsletter", []); }
+
+function emailValido(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function generarCodigoBienvenida(existentes) {
+  const letras = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O ni 1/I para que no se confundan
+  for (let intento = 0; intento < 20; intento++) {
+    const bytes = crypto.randomBytes(6);
+    const codigo = "BIENVENIDA-" + Array.from(bytes, b => letras[b % letras.length]).join("");
+    if (!existentes.has(codigo)) return codigo;
+  }
+  throw new Error("No se pudo generar un código único");
+}
+
+function normalizarCodigo(codigo) {
+  return String(codigo || "").trim().toUpperCase().replace(/\s+/g, "").slice(0, 40);
+}
+
+// ¿Ha comprado ya antes este email o este DNI? (pedidos pagados o fichas de cliente)
+async function yaHaComprado(email, dni) {
+  const e = normalizarEmail(email);
+  const d = claveCliente({ dni });
+  const pedidos = await leerPedidos();
+  if (pedidos.some(p => ESTADOS_PAGADO.includes(p.estadoPago) && p.cliente &&
+      ((e && normalizarEmail(p.cliente.email) === e) || (d && claveCliente(p.cliente) === d)))) {
+    return true;
+  }
+  const clientes = await leerClientes();
+  if (d && clientes[d]) return true;
+  return Object.values(clientes).some(f => e && normalizarEmail(f && f.email) === e);
+}
+
+// Comprueba un código de bienvenida para un cliente. Devuelve { porcentaje } o lanza un error con el motivo.
+async function validarCodigoBienvenida(codigo, cliente) {
+  const c = normalizarCodigo(codigo);
+  if (!c) throw new Error("Escribe el código de descuento.");
+  const suscriptores = await leerSuscriptores();
+  const s = suscriptores.find(x => x.codigo === c);
+  if (!s || !s.confirmado) throw new Error("Este código de descuento no existe.");
+  if (s.codigoUsado) throw new Error("Este código de descuento ya se ha usado.");
+  const config = await leerConfigMarketing();
+  const caduca = new Date(s.fechaCodigo).getTime() + Number(config.diasValidezCodigo) * 24 * 60 * 60 * 1000;
+  if (Date.now() > caduca) throw new Error("Este código de descuento ha caducado.");
+  if (await yaHaComprado(cliente && cliente.email, cliente && cliente.dni)) {
+    throw new Error("El código de bienvenida solo vale para la primera compra, y con este email o DNI ya se ha comprado antes.");
+  }
+  const porcentaje = Number(config.descuentoBienvenida);
+  if (!(porcentaje > 0 && porcentaje < 100)) throw new Error("Ahora mismo no hay descuento de bienvenida activo.");
+  return { codigo: c, porcentaje };
+}
+
+// Se llama al confirmarse el pago: el código queda gastado
+async function marcarCodigoBienvenidaUsado(pedido) {
+  if (!pedido.descuento || !pedido.descuento.codigo) return;
+  const suscriptores = await leerSuscriptores();
+  const s = suscriptores.find(x => x.codigo === pedido.descuento.codigo);
+  if (!s || s.codigoUsado) return;
+  s.codigoUsado = { fecha: new Date().toISOString(), pedido: pedido.numeroPedido || pedido.id };
+  await redisSet("newsletter", suscriptores);
+}
+
+app.get("/api/config-marketing", async (req, res) => {
+  try {
+    const c = await leerConfigMarketing();
+    res.json({ descuentoBienvenida: c.descuentoBienvenida, enlaceResenaGoogle: c.enlaceResenaGoogle });
+  } catch (error) {
+    res.json({ descuentoBienvenida: CONFIG_MARKETING_DEFECTO.descuentoBienvenida, enlaceResenaGoogle: "" });
+  }
+});
+
+app.get("/api/config-marketing-admin", requiereAdmin, async (req, res) => {
+  try {
+    res.json(await leerConfigMarketing());
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo leer la configuración" });
+  }
+});
+
+app.put("/api/config-marketing", requiereAdmin, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const actual = await leerConfigMarketing();
+    const descuento = Number(b.descuentoBienvenida);
+    const dias = Number(b.diasValidezCodigo);
+    const diasResena = Number(b.diasTrasEnvioResena);
+    const enlace = textoCorto(b.enlaceResenaGoogle, 300);
+
+    if (!Number.isFinite(descuento) || descuento < 0 || descuento > 50) return res.status(400).json({ error: "El descuento tiene que estar entre 0 y 50 %." });
+    if (!Number.isInteger(dias) || dias < 1 || dias > 730) return res.status(400).json({ error: "Los días de validez tienen que estar entre 1 y 730." });
+    if (!Number.isInteger(diasResena) || diasResena < 1 || diasResena > 60) return res.status(400).json({ error: "Los días para pedir la opinión tienen que estar entre 1 y 60." });
+    if (enlace && !/^https:\/\/[^\s<>"]+$/.test(enlace)) return res.status(400).json({ error: "El enlace de Google tiene que empezar por https://" });
+
+    const config = {
+      descuentoBienvenida: Math.round(descuento * 100) / 100,
+      diasValidezCodigo: dias,
+      diasTrasEnvioResena: diasResena,
+      enlaceResenaGoogle: enlace,
+      // Al poner el enlace por primera vez se empieza a contar desde hoy: no se escribe a clientes antiguos
+      resenasDesde: enlace ? (actual.resenasDesde || new Date().toISOString()) : actual.resenasDesde
+    };
+    await redisSet("config_marketing", config);
+    res.json({ success: true, config });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo guardar la configuración" });
+  }
+});
+
+// Alta: guarda el email (sin confirmar) y manda el enlace de confirmación
+app.post("/api/newsletter", async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (b.web) return res.json({ success: true }); // campo trampa: bots
+
+    const claveIp = `newsletter|${ipCliente(req)}`;
+    if (vecesEnVentana(claveIp, 60 * 60 * 1000) >= 5) {
+      return res.status(429).json({ error: "Has hecho varios intentos seguidos. Inténtalo más tarde." });
+    }
+    registrarVez(claveIp);
+
+    const email = normalizarEmail(textoCorto(b.email, 120));
+    if (!emailValido(email)) return res.status(400).json({ error: "El email no es válido." });
+    if (b.acepta !== true) return res.status(400).json({ error: "Tienes que aceptar la política de privacidad para suscribirte." });
+
+    const suscriptores = await leerSuscriptores();
+    let s = suscriptores.find(x => x.email === email);
+
+    // Ya suscrito y confirmado: misma respuesta (no se dice si un email está o no en la lista)
+    if (s && s.confirmado && !s.baja) return res.json({ success: true });
+
+    // Como mucho 3 correos de confirmación al día al mismo email
+    if (vecesEnVentana(`newsletter-email|${email}`, 24 * 60 * 60 * 1000) >= 3) return res.json({ success: true });
+    registrarVez(`newsletter-email|${email}`);
+
+    const ahora = new Date().toISOString();
+    if (!s) {
+      if (suscriptores.length >= MAX_SUSCRIPTORES) return res.status(503).json({ error: "Ahora mismo no podemos apuntar a más personas. Escríbenos por WhatsApp." });
+      s = { id: crypto.randomUUID(), email, fecha: ahora, confirmado: false, tokenBaja: crypto.randomBytes(24).toString("hex") };
+      suscriptores.push(s);
+    }
+    s.baja = null;
+    s.tokenConfirmar = crypto.randomBytes(24).toString("hex");
+    s.consentimiento = { fecha: ahora, texto: "Acepta recibir la newsletter de AURINEGRA y la política de privacidad" };
+    await redisSet("newsletter", suscriptores);
+
+    const config = await leerConfigMarketing();
+    const enlace = `${URL_WEB}/api/newsletter/confirmar?t=${s.tokenConfirmar}`;
+    await enviarCorreo({
+      from: REMITENTE_EMAIL,
+      to: email,
+      subject: "Confirma tu suscripción a AURINEGRA",
+      html: `
+        <p>¡Hola!</p>
+        <p>Gracias por querer unirte a la newsletter de AURINEGRA. Para terminar, confirma tu email pulsando el botón:</p>
+        ${botonCorreo(enlace, "Confirmar suscripción")}
+        ${config.descuentoBienvenida > 0 ? `<p>Al confirmar te enviaremos tu código de bienvenida con un <strong>${config.descuentoBienvenida} % de descuento</strong> en tu primera compra.</p>` : ""}
+        <p style="font-size:13px;color:#7A6E60;">Si no has sido tú, ignora este mensaje: no te apuntaremos.</p>
+      `
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Error en alta de newsletter:", error);
+    res.status(500).json({ error: "No se pudo completar la suscripción. Inténtalo de nuevo." });
+  }
+});
+
+// Confirmación (enlace del correo): queda suscrito y recibe su código de bienvenida
+app.get("/api/newsletter/confirmar", async (req, res) => {
+  try {
+    const token = String(req.query.t || "");
+    if (!/^[a-f0-9]{48}$/.test(token)) return res.redirect("/newsletter.html?estado=error");
+
+    const suscriptores = await leerSuscriptores();
+    const s = suscriptores.find(x => x.tokenConfirmar && compararSeguro(x.tokenConfirmar, token));
+    if (!s) return res.redirect("/newsletter.html?estado=error");
+
+    const primeraVez = !s.confirmado;
+    s.confirmado = true;
+    s.fechaConfirmacion = s.fechaConfirmacion || new Date().toISOString();
+    s.baja = null;
+    s.tokenConfirmar = null;
+
+    const config = await leerConfigMarketing();
+    // Código de bienvenida: uno por persona, solo si nunca ha comprado
+    if (primeraVez && !s.codigo && config.descuentoBienvenida > 0 && !(await yaHaComprado(s.email, ""))) {
+      s.codigo = generarCodigoBienvenida(new Set(suscriptores.map(x => x.codigo).filter(Boolean)));
+      s.fechaCodigo = new Date().toISOString();
+    }
+    await redisSet("newsletter", suscriptores);
+
+    if (primeraVez) {
+      const baja = `${URL_WEB}/api/newsletter/baja?t=${s.tokenBaja}`;
+      try {
+        await enviarCorreo({
+          from: REMITENTE_EMAIL,
+          to: s.email,
+          subject: s.codigo ? `Tu ${config.descuentoBienvenida} % de bienvenida en AURINEGRA` : "Bienvenido a AURINEGRA",
+          html: `
+            <p>¡Ya formas parte de AURINEGRA!</p>
+            <p>Te escribiremos de vez en cuando con los nuevos lotes, historias de la finca y recetas. Sin saturarte.</p>
+            ${s.codigo ? `
+              <p>Como bienvenida, aquí tienes tu código con un <strong>${config.descuentoBienvenida} % de descuento</strong> en tu primera compra:</p>
+              <p style="text-align:center;margin:22px 0;"><span style="display:inline-block;padding:12px 22px;border:2px dashed #C9A24B;border-radius:10px;font-size:20px;font-weight:bold;letter-spacing:2px;color:#2B1A12;">${s.codigo}</span></p>
+              <p>Escríbelo en el carrito, en «¿Tienes un código de descuento?». Vale durante ${config.diasValidezCodigo} días, para una sola compra, y solo si es tu primer pedido en AURINEGRA.</p>
+              ${botonCorreo(`${URL_WEB}/tienda.html`, "Ir a la tienda")}` : ""}
+            <p style="font-size:12px;color:#7A6E60;margin-top:24px;">Si no quieres recibir más correos, puedes <a href="${baja}" style="color:#7A6E60;">darte de baja aquí</a>.</p>
+          `
+        });
+      } catch (error) {
+        console.error("No se pudo enviar el correo de bienvenida:", error.message);
+      }
+    }
+
+    res.redirect("/newsletter.html?estado=ok");
+  } catch (error) {
+    console.error("Error al confirmar newsletter:", error);
+    res.redirect("/newsletter.html?estado=error");
+  }
+});
+
+// Baja (enlace del pie de los correos): deja de recibir la newsletter
+app.get("/api/newsletter/baja", async (req, res) => {
+  try {
+    const token = String(req.query.t || "");
+    if (!/^[a-f0-9]{48}$/.test(token)) return res.redirect("/newsletter.html?estado=error");
+    const suscriptores = await leerSuscriptores();
+    const s = suscriptores.find(x => x.tokenBaja && compararSeguro(x.tokenBaja, token));
+    if (s && !s.baja) {
+      s.baja = new Date().toISOString();
+      await redisSet("newsletter", suscriptores);
+    }
+    res.redirect("/newsletter.html?estado=baja");
+  } catch (error) {
+    console.error("Error en baja de newsletter:", error);
+    res.redirect("/newsletter.html?estado=error");
+  }
+});
+
+// Carrito: comprobar un código antes de pagar (el descuento se vuelve a comprobar al crear el pago)
+app.post("/api/descuento/comprobar", async (req, res) => {
+  try {
+    const claveIp = `descuento|${ipCliente(req)}`;
+    if (vecesEnVentana(claveIp, 60 * 60 * 1000) >= 20) {
+      return res.status(429).json({ error: "Demasiados intentos. Inténtalo más tarde." });
+    }
+    registrarVez(claveIp);
+    const b = req.body || {};
+    if (/^REGALO-/i.test(String(b.codigo || "").trim())) {
+      const { t, libre } = await validarTarjetaRegalo(b.codigo);
+      return res.json({ valido: true, tipo: "regalo", codigo: t.codigo, saldo: libre, caduca: t.caduca });
+    }
+    const resultado = await validarCodigoBienvenida(b.codigo, { email: textoCorto(b.email, 120), dni: textoCorto(b.dni, 20) });
+    res.json({ valido: true, codigo: resultado.codigo, porcentaje: resultado.porcentaje });
+  } catch (error) {
+    res.status(400).json({ valido: false, error: error.message });
+  }
+});
+
+app.get("/api/newsletter", requiereAdmin, async (req, res) => {
+  try {
+    const lista = await leerSuscriptores();
+    // Los tokens no salen del servidor
+    res.json(lista.slice().reverse().map(({ tokenConfirmar, tokenBaja, ...resto }) => resto));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo leer la lista de suscriptores" });
+  }
+});
+
+// Borrar a una persona de la lista (derecho de supresión)
+app.delete("/api/newsletter/:id", requiereAdmin, async (req, res) => {
+  try {
+    const lista = await leerSuscriptores();
+    const restantes = lista.filter(s => s.id !== req.params.id);
+    if (restantes.length === lista.length) return res.status(404).json({ error: "No encontrado" });
+    await redisSet("newsletter", restantes);
+    res.json({ success: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo borrar" });
+  }
+});
+
+// Pide la opinión en Google a los clientes con el pedido enviado hace los días configurados (una vez por pedido)
+async function pedirOpinionesPendientes() {
+  if (!redisConfigurado()) return;
+  const config = await leerConfigMarketing();
+  if (!config.enlaceResenaGoogle || !config.resenasDesde) return;
+
+  const limite = Date.now() - Number(config.diasTrasEnvioResena) * 24 * 60 * 60 * 1000;
+  const desde = new Date(config.resenasDesde).getTime();
+  const pendientes = (await leerPedidos()).filter(p =>
+    p.estadoPreparacion === "enviado" && p.fechaEnvio && !p.opinionPedida &&
+    p.cliente && emailValido(normalizarEmail(p.cliente.email)) &&
+    new Date(p.fechaEnvio).getTime() <= limite && new Date(p.fechaEnvio).getTime() >= desde
+  ).slice(0, 20);
+
+  for (const pedido of pendientes) {
+    try {
+      await enviarCorreo({
+        from: REMITENTE_EMAIL,
+        to: pedido.cliente.email,
+        subject: "¿Qué te ha parecido tu café AURINEGRA?",
+        html: `
+          <p>Hola ${escaparHtml(pedido.cliente.nombre || "")}:</p>
+          <p>Hace unos días te llegó tu pedido <strong>${escaparHtml(pedido.numeroPedido || "")}</strong> y nos encantaría saber qué te ha parecido el café.</p>
+          <p>Tu opinión en Google nos ayuda muchísimo a que otras personas descubran el café de nuestra familia. Solo te llevará un minuto:</p>
+          ${botonCorreo(config.enlaceResenaGoogle, "Dejar mi opinión en Google")}
+          <p>Y si algo no ha estado a la altura, respóndenos a este correo: queremos saberlo y arreglarlo.</p>
+        `
+      });
+    } catch (error) {
+      console.error(`No se pudo pedir la opinión del pedido ${pedido.numeroPedido || pedido.id}:`, error.message);
+      continue;
+    }
+    // Se vuelve a leer justo antes de guardar para no pisar cambios hechos mientras se enviaban los correos
+    const pedidos = await leerPedidos();
+    const p = pedidos.find(x => x.id === pedido.id);
+    if (p) {
+      p.opinionPedida = new Date().toISOString();
+      await redisSet("pedidos", pedidos);
+    }
+  }
+}
+
+setTimeout(() => pedirOpinionesPendientes().catch(error => console.error("Opiniones:", error.message)), 2 * 60 * 1000);
+setInterval(() => pedirOpinionesPendientes().catch(error => console.error("Opiniones:", error.message)), 6 * 60 * 60 * 1000);
+
+// ---- SUSCRIPCIÓN MENSUAL Y TARJETAS REGALO ----
+// Las dos están APAGADAS hasta que se activan en el panel (pestaña «Suscripción y regalos»).
+//
+// Suscripción: 2 bolsas de 250 g al mes con descuento (5 %). El primer mes se paga en el carrito con tarjeta y Stripe
+// guarda la tarjeta. Como cada lote tiene su precio, cada mes el importe se calcula con el lote que esté a la venta:
+// 5 días antes se avisa por email (lote e importe, con opción de saltar ese mes o cancelar) y el día del cobro se cobra
+// lo avisado. Cada cobro crea un pedido normal (factura, stock, emails). Los gastos de envío se cobran como en la tienda.
+//
+// Tarjeta regalo: se compra por bolsas de 250 g al precio del lote de la tienda + envío a Península, y funciona como
+// SALDO en euros (el lote puede cambiar antes de canjearla). Caduca a los meses configurados (3). Se canjea en el carrito
+// con su código; si el saldo no llega, el resto se paga con tarjeta. La factura se hace al canjear (la venta de la
+// tarjeta solo genera un justificante): CONFIRMAR CON LA GESTORÍA antes de activar.
+const CONFIG_EXTRAS_DEFECTO = {
+  suscripcionesActivas: false,
+  descuentoSuscripcion: 5,      // %
+  diasAvisoSuscripcion: 5,      // días antes del cobro en que se avisa
+  regalosActivos: false,
+  caducidadRegaloMeses: 3,
+  maxBolsasRegalo: 6
+};
+const BOLSAS_SUSCRIPCION = 2;
+const PESO_SUSCRIPCION = "250";
+const COBRO_MINIMO_STRIPE = 0.5;
+
+async function leerConfigExtras() {
+  return { ...CONFIG_EXTRAS_DEFECTO, ...(await redisGet("config_extras", {})) };
+}
+async function leerSuscripciones() { return redisGet("suscripciones", []); }
+async function leerTarjetasRegalo() { return redisGet("tarjetas_regalo", []); }
+
+function redondear2(n) { return Math.round(Number(n) * 100) / 100; }
+function formatoEuros(n) { return Number(n).toLocaleString("es-ES", { style: "currency", currency: "EUR" }); }
+function fechaLarga(iso) {
+  return new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Madrid" });
+}
+
+// Mismo día del mes siguiente (el 31 pasa al último día del mes si no existe)
+function sumarMeses(iso, meses) {
+  const f = new Date(iso);
+  const dia = f.getUTCDate();
+  f.setUTCDate(1);
+  f.setUTCMonth(f.getUTCMonth() + meses);
+  const ultimo = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, 0)).getUTCDate();
+  f.setUTCDate(Math.min(dia, ultimo));
+  return f.toISOString();
+}
+
+// Lote que se vende ahora en bolsas de 250 g (activo, publicado y con stock libre). Si se indica uno preferido y
+// sigue disponible, se usa ese.
+async function loteDisponible250(unidades, preferido) {
+  const catalogo = await leerCatalogo();
+  const stockReal = await leerStockReal();
+  const reservado = await leerReservado();
+  const publicacion = await leerPublicacion();
+  const candidatos = Object.values(catalogo).filter(lote => {
+    if (!lote || lote.estado !== "activo" || !Number.isFinite(Number(lote.precios && lote.precios[PESO_SUSCRIPCION]))) return false;
+    if (!pesoPublicado(publicacion, lote.proceso, PESO_SUSCRIPCION)) return false;
+    const libre = Number(vacioParaCodigo(stockReal, lote.codigo)[PESO_SUSCRIPCION] || 0) - Number(vacioParaCodigo(reservado, lote.codigo)[PESO_SUSCRIPCION] || 0);
+    return libre >= unidades;
+  });
+  return candidatos.find(l => l.codigo === preferido) || candidatos[0] || null;
+}
+
+function precioBolsaSuscripcion(lote, config) {
+  return redondear2(Number(lote.precios[PESO_SUSCRIPCION]) * (1 - Number(config.descuentoSuscripcion) / 100));
+}
+
+function enlaceSuscripcion(s) { return `${URL_WEB}/suscripcion.html?t=${s.token}`; }
+
+function suscripcionParaCliente(s) {
+  return {
+    estado: s.estado,
+    desde: s.fecha,
+    proximoCobro: s.proximoCobro,
+    saltarProximo: s.saltar === s.proximoCobro,
+    molienda: s.molienda,
+    aviso: s.aviso ? { lote: s.aviso.lote, proceso: s.aviso.proceso, total: s.aviso.total, sinCafe: Boolean(s.aviso.sinCafe) } : null,
+    nombre: s.cliente && s.cliente.nombre
+  };
+}
+
+// Se llama al confirmarse el pago del primer mes (pedido.suscripcionNueva): da de alta la suscripción con la tarjeta guardada
+async function crearSuscripcionDesdePedido(pedido, session) {
+  if (!pedido.suscripcionNueva || pedido.suscripcionId) return;
+  let paymentMethod = null;
+  let customer = session.customer || null;
+  try {
+    if (session.payment_intent) {
+      const pi = await stripe.paymentIntents.retrieve(session.payment_intent);
+      paymentMethod = typeof pi.payment_method === "string" ? pi.payment_method : (pi.payment_method && pi.payment_method.id);
+      customer = customer || (typeof pi.customer === "string" ? pi.customer : (pi.customer && pi.customer.id));
+    }
+  } catch (error) {
+    console.error("Suscripción: no se pudo leer la tarjeta guardada:", error.message);
+  }
+
+  const ahora = new Date().toISOString();
+  const s = {
+    id: crypto.randomUUID(),
+    token: crypto.randomBytes(24).toString("hex"),
+    estado: paymentMethod && customer ? "activa" : "revisar",
+    fecha: ahora,
+    cliente: pedido.cliente,
+    molienda: pedido.items[0] && pedido.items[0].molienda,
+    ultimoLote: pedido.items[0] && pedido.items[0].lote,
+    stripeCustomer: customer,
+    stripePaymentMethod: paymentMethod,
+    proximoCobro: sumarMeses(ahora, 1),
+    aviso: null,
+    saltar: null,
+    historial: [{ fecha: ahora, pedido: pedido.numeroPedido, importe: redondear2(totalPedido(pedido) + (pedido.envio && !pedido.envio.gratuito ? pedido.envio.total : 0)) }]
+  };
+  const lista = await leerSuscripciones();
+  lista.push(s);
+  await redisSet("suscripciones", lista);
+  pedido.suscripcionId = s.id;
+
+  try {
+    await enviarCorreo({
+      from: REMITENTE_EMAIL,
+      to: pedido.cliente.email,
+      subject: "Tu suscripción AURINEGRA está activa",
+      html: `
+        <p>Hola ${escaparHtml(pedido.cliente.nombre || "")}:</p>
+        <p>¡Gracias por suscribirte! Cada mes te enviaremos <strong>2 bolsas de 250 g</strong> del lote que tengamos a la venta,
+           con un <strong>${(await leerConfigExtras()).descuentoSuscripcion} % de descuento</strong>.</p>
+        <p>Tu próximo envío se cobrará el <strong>${fechaLarga(s.proximoCobro)}</strong>. Unos días antes te escribiremos con el lote
+           y el importe exacto, por si quieres saltarte ese mes.</p>
+        <p>Puedes saltarte un mes o cancelar cuando quieras, sin permanencia, desde aquí:</p>
+        ${botonCorreo(enlaceSuscripcion(s), "Gestionar mi suscripción")}
+      `
+    });
+  } catch (error) {
+    console.error("Suscripción: no se pudo enviar el correo de alta:", error.message);
+  }
+  if (s.estado === "revisar") {
+    await avisarEmpresaTexto("⚠️ Suscripción sin tarjeta guardada", `La suscripción del pedido ${pedido.numeroPedido} se ha creado pero Stripe no devolvió la tarjeta guardada. Revísala en el panel.`);
+  }
+}
+
+async function avisarEmpresaTexto(asunto, texto) {
+  try {
+    await enviarCorreo({ from: REMITENTE_EMAIL, to: process.env.AVISO_PEDIDOS_EMAIL || EMPRESA.email, subject: asunto, html: `<p>${escaparHtml(texto)}</p>` });
+  } catch (error) {
+    console.error("No se pudo avisar a la empresa:", error.message);
+  }
+}
+
+// Revisión periódica: avisos 5 días antes y cobros del día. En exclusiva (bloqueo) para no cobrar dos veces.
+async function procesarSuscripciones() {
+  if (!redisConfigurado()) return;
+  const config = await leerConfigExtras();
+  if (!config.suscripcionesActivas) return;
+
+  await conBloqueo("bloqueo:suscripciones", async () => {
+    const lista = await leerSuscripciones();
+    const ahora = Date.now();
+    let cambios = false;
+
+    for (const s of lista) {
+      if (s.estado !== "activa") continue;
+      const cobro = new Date(s.proximoCobro).getTime();
+
+      // 1) Aviso previo con el lote y el importe (se guarda: es lo que se cobrará)
+      if (!s.aviso && ahora >= cobro - Number(config.diasAvisoSuscripcion) * 864e5) {
+        const lote = await loteDisponible250(BOLSAS_SUSCRIPCION, s.ultimoLote);
+        if (!lote) {
+          s.aviso = { fecha: new Date().toISOString(), sinCafe: true };
+        } else {
+          const precioBolsa = precioBolsaSuscripcion(lote, config);
+          const totalCafe = redondear2(precioBolsa * BOLSAS_SUSCRIPCION);
+          const envio = calcularEnvio(totalCafe, await leerConfigEnvio(), zonaEnvio(s.cliente.codigoPostal));
+          s.aviso = {
+            fecha: new Date().toISOString(), lote: lote.codigo, proceso: lote.proceso, tueste: etiquetaTueste(lote),
+            precioOriginal: Number(lote.precios[PESO_SUSCRIPCION]), precioBolsa, envio, total: redondear2(totalCafe + (envio.gratuito ? 0 : envio.total))
+          };
+        }
+        cambios = true;
+        await redisSet("suscripciones", lista);
+        try {
+          await enviarCorreo({
+            from: REMITENTE_EMAIL,
+            to: s.cliente.email,
+            subject: s.aviso.sinCafe ? "Este mes no hay envío de tu suscripción" : `Tu próximo envío AURINEGRA: ${formatoEuros(s.aviso.total)} el ${fechaLarga(s.proximoCobro)}`,
+            html: s.aviso.sinCafe ? `
+              <p>Hola ${escaparHtml(s.cliente.nombre || "")}:</p>
+              <p>Este mes no tenemos café disponible para tu suscripción, así que <strong>no te cobraremos nada</strong>. Tu suscripción sigue activa y el mes que viene lo volvemos a intentar.</p>
+              ${botonCorreo(enlaceSuscripcion(s), "Gestionar mi suscripción")}` : `
+              <p>Hola ${escaparHtml(s.cliente.nombre || "")}:</p>
+              <p>El <strong>${fechaLarga(s.proximoCobro)}</strong> te cobraremos tu envío mensual de AURINEGRA:</p>
+              <ul>
+                <li>2 bolsas de 250 g · Lote ${escaparHtml(s.aviso.lote)} · ${escaparHtml(s.aviso.proceso || "")} · ${escaparHtml(s.molienda || "")}</li>
+                <li>${formatoEuros(s.aviso.precioBolsa)} la bolsa (precio de tienda ${formatoEuros(s.aviso.precioOriginal)} − ${config.descuentoSuscripcion} %)</li>
+                <li>Envío: ${s.aviso.envio.gratuito ? "gratis" : formatoEuros(s.aviso.envio.total)}</li>
+                <li><strong>Total: ${formatoEuros(s.aviso.total)}</strong> (IVA incluido)</li>
+              </ul>
+              <p>Si este mes no lo necesitas, puedes saltártelo; y si quieres, cancelar la suscripción. Sin permanencia:</p>
+              ${botonCorreo(enlaceSuscripcion(s), "Saltar este mes o cancelar")}`
+          });
+        } catch (error) {
+          console.error("Suscripción: no se pudo enviar el aviso:", error.message);
+        }
+      }
+
+      // 2) Cobro del día (si no se ha saltado y había café)
+      if (ahora >= cobro && s.aviso) {
+        const saltado = s.saltar === s.proximoCobro || s.aviso.sinCafe;
+        if (!saltado) {
+          await cobrarSuscripcion(s, config);
+        } else {
+          s.historial = (s.historial || []).concat({ fecha: new Date().toISOString(), saltado: true, motivo: s.aviso.sinCafe ? "sin café disponible" : "saltado por el cliente" });
+        }
+        if (s.estado === "activa") {
+          s.proximoCobro = sumarMeses(s.proximoCobro, 1);
+          s.aviso = null;
+          s.saltar = null;
+        }
+        cambios = true;
+        await redisSet("suscripciones", lista);
+      }
+    }
+    if (cambios) await redisSet("suscripciones", lista);
+  }, { esperaMs: 2000, duracionMs: 10 * 60 * 1000 });
+}
+
+// Crea el pedido del mes y lo cobra con la tarjeta guardada. Si el cobro falla, la suscripción queda en pausa.
+async function cobrarSuscripcion(s, config) {
+  const a = s.aviso;
+  const catalogo = await leerCatalogo();
+  const lote = catalogo[a.lote];
+  // Si el lote avisado ya no tiene stock libre, se busca otro y se cobra el MENOR de los dos importes
+  const disponible = await loteDisponible250(BOLSAS_SUSCRIPCION, a.lote);
+  if (!lote || !disponible) {
+    s.historial = (s.historial || []).concat({ fecha: new Date().toISOString(), saltado: true, motivo: "sin stock el día del cobro" });
+    await avisarEmpresaTexto("Suscripción sin stock", `No había stock para la suscripción de ${s.cliente.email} (lote ${a.lote}). No se ha cobrado este mes.`);
+    return;
+  }
+  let loteFinal = lote, precioBolsa = a.precioBolsa, envio = a.envio;
+  if (disponible.codigo !== a.lote) {
+    loteFinal = disponible;
+    precioBolsa = Math.min(a.precioBolsa, precioBolsaSuscripcion(disponible, config));
+  }
+  const totalCafe = redondear2(precioBolsa * BOLSAS_SUSCRIPCION);
+  const total = redondear2(totalCafe + (envio.gratuito ? 0 : envio.total));
+
+  const numeroPedido = await generarNumeroDocumento("PED");
+  const pedido = {
+    id: `sus_${crypto.randomUUID()}`,
+    numeroPedido,
+    fecha: new Date().toISOString(),
+    estadoPago: "pendiente_pago",
+    estadoPreparacion: "pendiente",
+    origen: "suscripcion",
+    suscripcionId: s.id,
+    cliente: s.cliente,
+    items: [{
+      nombre: EMPRESA.nombreComercial, proceso: loteFinal.proceso, lote: loteFinal.codigo, peso: PESO_SUSCRIPCION,
+      molienda: s.molienda, tueste: etiquetaTueste(loteFinal), cantidad: BOLSAS_SUSCRIPCION,
+      precioUnitario: precioBolsa, precioOriginal: Number(loteFinal.precios[PESO_SUSCRIPCION]), descuentoPorcentaje: config.descuentoSuscripcion, suscripcion: true
+    }],
+    envio
+  };
+  const pedidos = await leerPedidos();
+  pedidos.push(pedido);
+  await redisSet("pedidos", pedidos);
+
+  try {
+    const pi = await stripe.paymentIntents.create({
+      amount: Math.round(total * 100),
+      currency: "eur",
+      customer: s.stripeCustomer,
+      payment_method: s.stripePaymentMethod,
+      off_session: true,
+      confirm: true,
+      description: `Pedido ${numeroPedido} · Suscripción ${EMPRESA.nombreComercial}`,
+      metadata: { numeroPedido, suscripcion: s.id }
+    }, { idempotencyKey: `suscripcion-${s.id}-${s.proximoCobro}` });
+
+    if (pi.status !== "succeeded") throw new Error(`Estado del cobro: ${pi.status}`);
+    await confirmarPagoPedido({ id: pedido.id, payment_intent: pi.id });
+    s.ultimoLote = loteFinal.codigo;
+    s.historial = (s.historial || []).concat({ fecha: new Date().toISOString(), pedido: numeroPedido, importe: total });
+  } catch (error) {
+    console.error(`Suscripción ${s.id}: el cobro ha fallado:`, error.message);
+    const lista = await leerPedidos();
+    const p = lista.find(x => x.id === pedido.id);
+    if (p) { p.estadoPago = "cancelado"; p.avisoPago = `Cobro de suscripción rechazado: ${error.message}`; await redisSet("pedidos", lista); }
+    s.estado = "pago_fallido";
+    s.historial = (s.historial || []).concat({ fecha: new Date().toISOString(), fallo: error.message });
+    try {
+      await enviarCorreo({
+        from: REMITENTE_EMAIL,
+        to: s.cliente.email,
+        subject: "No hemos podido cobrar tu suscripción AURINEGRA",
+        html: `
+          <p>Hola ${escaparHtml(s.cliente.nombre || "")}:</p>
+          <p>Hoy tocaba el cobro de tu envío mensual, pero el banco lo ha rechazado (puede que la tarjeta haya caducado o necesite una confirmación).
+             <strong>No se ha cobrado nada</strong> y tu suscripción queda en pausa.</p>
+          <p>Para seguir, vuelve a suscribirte desde la tienda con tu tarjeta, o respóndenos a este correo y te ayudamos.</p>
+          ${botonCorreo(`${URL_WEB}/tienda.html`, "Ir a la tienda")}
+        `
+      });
+    } catch (e) {
+      console.error("Suscripción: no se pudo avisar del fallo:", e.message);
+    }
+    await avisarEmpresaTexto("⚠️ Cobro de suscripción rechazado", `No se pudo cobrar la suscripción de ${s.cliente.email} (${formatoEuros(total)}): ${error.message}. Queda en pausa.`);
+  }
+}
+
+setTimeout(() => procesarSuscripciones().catch(error => console.error("Suscripciones:", error.message)), 3 * 60 * 1000);
+setInterval(() => procesarSuscripciones().catch(error => console.error("Suscripciones:", error.message)), 60 * 60 * 1000);
+
+// Página del cliente (enlace de los correos): ver, saltar el próximo envío o cancelar
+async function suscripcionDelToken(token) {
+  if (!/^[a-f0-9]{48}$/.test(String(token || ""))) return { lista: null, s: null };
+  const lista = await leerSuscripciones();
+  return { lista, s: lista.find(x => compararSeguro(x.token, token)) || null };
+}
+
+app.get("/api/suscripcion", async (req, res) => {
+  try {
+    const { s } = await suscripcionDelToken(req.query.t);
+    if (!s) return res.status(404).json({ error: "Este enlace no es válido." });
+    res.json(suscripcionParaCliente(s));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo cargar la suscripción" });
+  }
+});
+
+app.post("/api/suscripcion/:accion", async (req, res) => {
+  try {
+    const accion = req.params.accion;
+    if (!["saltar", "reanudar", "cancelar"].includes(accion)) return res.status(404).json({ error: "No encontrado" });
+    const { lista, s } = await suscripcionDelToken(req.body && req.body.t);
+    if (!s) return res.status(404).json({ error: "Este enlace no es válido." });
+    if (s.estado !== "activa") return res.status(400).json({ error: "Esta suscripción no está activa." });
+
+    if (accion === "saltar") s.saltar = s.proximoCobro;
+    if (accion === "reanudar") s.saltar = null;
+    if (accion === "cancelar") {
+      s.estado = "cancelada";
+      s.fechaCancelacion = new Date().toISOString();
+    }
+    await redisSet("suscripciones", lista);
+
+    if (accion === "cancelar") {
+      try {
+        await enviarCorreo({
+          from: REMITENTE_EMAIL,
+          to: s.cliente.email,
+          subject: "Has cancelado tu suscripción AURINEGRA",
+          html: `<p>Hola ${escaparHtml(s.cliente.nombre || "")}:</p><p>Tu suscripción queda cancelada: no te cobraremos nada más. Gracias por haber confiado en nuestro café; aquí nos tienes cuando quieras volver.</p>`
+        });
+      } catch (error) {
+        console.error("Suscripción: no se pudo confirmar la cancelación:", error.message);
+      }
+      await avisarEmpresaTexto("Suscripción cancelada", `${s.cliente.email} ha cancelado su suscripción.`);
+    }
+    res.json(suscripcionParaCliente(s));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo completar la acción. Inténtalo de nuevo." });
+  }
+});
+
+// ---- Tarjetas regalo ----
+function generarCodigoRegalo(existentes) {
+  const letras = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (let intento = 0; intento < 20; intento++) {
+    const b = crypto.randomBytes(8);
+    const t = Array.from(b, x => letras[x % letras.length]).join("");
+    const codigo = `REGALO-${t.slice(0, 4)}-${t.slice(4)}`;
+    if (!existentes.has(codigo)) return codigo;
+  }
+  throw new Error("No se pudo generar un código único");
+}
+
+// Saldo que se puede usar ahora (descontando lo retenido por pagos en curso que no han caducado)
+function saldoLibre(tarjeta) {
+  const ahora = Date.now();
+  const retenido = (tarjeta.retenciones || []).filter(r => new Date(r.hasta).getTime() > ahora).reduce((s, r) => s + r.importe, 0);
+  return redondear2(Math.max(0, tarjeta.saldo - retenido));
+}
+
+async function validarTarjetaRegalo(codigo) {
+  const c = normalizarCodigo(codigo);
+  const config = await leerConfigExtras();
+  if (!config.regalosActivos) throw new Error("Este código de descuento no existe.");
+  const tarjetas = await leerTarjetasRegalo();
+  const t = tarjetas.find(x => x.codigo === c && x.estado === "activa");
+  if (!t) throw new Error("Esta tarjeta regalo no existe.");
+  if (Date.now() > new Date(t.caduca).getTime()) throw new Error(`Esta tarjeta regalo caducó el ${fechaLarga(t.caduca)}.`);
+  const libre = saldoLibre(t);
+  if (libre <= 0) throw new Error("Esta tarjeta regalo ya no tiene saldo.");
+  return { tarjetas, t, libre };
+}
+
+// Precio de una tarjeta regalo de N bolsas: N × precio de la bolsa de 250 g del lote + envío a Península
+async function precioTarjetaRegalo(codigoLote, bolsas) {
+  const catalogo = await leerCatalogo();
+  const lote = catalogo[codigoLote];
+  const publicacion = await leerPublicacion();
+  if (!lote || lote.estado !== "activo" || !pesoPublicado(publicacion, lote.proceso, PESO_SUSCRIPCION) || !Number.isFinite(Number(lote.precios[PESO_SUSCRIPCION]))) {
+    throw new Error("Ese café ya no está a la venta. Recarga la tienda.");
+  }
+  const cafe = redondear2(Number(lote.precios[PESO_SUSCRIPCION]) * bolsas);
+  const envio = calcularEnvio(cafe, await leerConfigEnvio(), "peninsula");
+  return { lote, cafe, envio: envio.gratuito ? 0 : envio.total, total: redondear2(cafe + (envio.gratuito ? 0 : envio.total)) };
+}
+
+// Compra de una tarjeta regalo (sale del carrito como único artículo). No reserva stock ni factura:
+// la factura se emite cuando se canjea, con el café que se elija entonces.
+async function crearPagoTarjetaRegalo(res, item, cliente, extras) {
+  const bolsas = Number(item.bolsas);
+  if (!Number.isInteger(bolsas) || bolsas < 1 || bolsas > extras.maxBolsasRegalo) {
+    return res.status(400).json({ error: `La tarjeta regalo puede ser de 1 a ${extras.maxBolsasRegalo} bolsas.` });
+  }
+  const para = item.para || {};
+  const nombrePara = String(para.nombre || "").replace(/[<>]/g, "").trim().slice(0, 80);
+  const emailPara = String(para.email || "").trim().toLowerCase().slice(0, 120);
+  if (!nombrePara) return res.status(400).json({ error: "Escribe el nombre de la persona a la que regalas." });
+  if (!emailValido(emailPara)) return res.status(400).json({ error: "El email de la persona a la que regalas no es válido." });
+  const mensaje = String(item.mensaje || "").replace(/[<>]/g, "").trim().slice(0, 500);
+  let fechaEnvio = null;
+  if (item.fechaEnvio) {
+    const f = new Date(`${String(item.fechaEnvio).slice(0, 10)}T09:00:00+01:00`);
+    const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    const limite = new Date(); limite.setFullYear(limite.getFullYear() + 1);
+    if (isNaN(f.getTime()) || f < hoy || f > limite) return res.status(400).json({ error: "La fecha de envío del regalo tiene que ser entre hoy y dentro de un año." });
+    fechaEnvio = f.toISOString();
+  }
+
+  let precio;
+  try {
+    precio = await precioTarjetaRegalo(String(item.lote || ""), bolsas);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+
+  const numeroPedido = await generarNumeroDocumento("REG");
+  const session = await stripe.checkout.sessions.create({
+    client_reference_id: numeroPedido,
+    payment_intent_data: {
+      description: `Tarjeta regalo ${numeroPedido} · ${EMPRESA.nombreComercial}`,
+      metadata: { numeroPedido, tipo: "regalo" }
+    },
+    line_items: [{
+      price_data: {
+        currency: "eur",
+        product_data: {
+          name: `Tarjeta regalo ${EMPRESA.nombreComercial}`,
+          description: `${bolsas} ${bolsas === 1 ? "bolsa" : "bolsas"} de 250 g con envío · para ${nombrePara} · válida ${extras.caducidadRegaloMeses} meses`
+        },
+        unit_amount: Math.round(precio.total * 100)
+      },
+      quantity: 1
+    }],
+    mode: "payment",
+    customer_email: cliente.email,
+    success_url: `https://cafedmedina-web.onrender.com/success.html?pedido=${encodeURIComponent(numeroPedido)}`,
+    cancel_url: "https://cafedmedina-web.onrender.com/cancel.html",
+    metadata: { numeroPedido, tipo: "regalo" }
+  });
+
+  const tarjetas = await leerTarjetasRegalo();
+  tarjetas.push({
+    id: crypto.randomUUID(),
+    sessionId: session.id,
+    numeroPedido,
+    estado: "pendiente_pago",
+    fecha: new Date().toISOString(),
+    comprador: cliente,
+    para: { nombre: nombrePara, email: emailPara },
+    mensaje,
+    fechaEnvio,
+    bolsas,
+    lote: precio.lote.codigo,
+    importe: precio.total
+  });
+  await redisSet("tarjetas_regalo", tarjetas);
+  return res.json({ id: session.id });
+}
+
+app.get("/api/config-extras", async (req, res) => {
+  try {
+    const c = await leerConfigExtras();
+    res.json({ suscripcionesActivas: c.suscripcionesActivas, descuentoSuscripcion: c.descuentoSuscripcion,
+      regalosActivos: c.regalosActivos, caducidadRegaloMeses: c.caducidadRegaloMeses, maxBolsasRegalo: c.maxBolsasRegalo });
+  } catch (error) {
+    res.json({ suscripcionesActivas: false, regalosActivos: false });
+  }
+});
+
+app.put("/api/config-extras", requiereAdmin, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const descuento = Number(b.descuentoSuscripcion);
+    const meses = Number(b.caducidadRegaloMeses);
+    const dias = Number(b.diasAvisoSuscripcion);
+    if (!Number.isFinite(descuento) || descuento < 0 || descuento > 30) return res.status(400).json({ error: "El descuento de la suscripción tiene que estar entre 0 y 30 %." });
+    if (!Number.isInteger(meses) || meses < 1 || meses > 24) return res.status(400).json({ error: "La caducidad de la tarjeta regalo tiene que estar entre 1 y 24 meses." });
+    if (!Number.isInteger(dias) || dias < 2 || dias > 15) return res.status(400).json({ error: "El aviso antes del cobro tiene que ser de 2 a 15 días." });
+    const config = {
+      ...(await leerConfigExtras()),
+      suscripcionesActivas: b.suscripcionesActivas === true,
+      regalosActivos: b.regalosActivos === true,
+      descuentoSuscripcion: Math.round(descuento * 100) / 100,
+      caducidadRegaloMeses: meses,
+      diasAvisoSuscripcion: dias
+    };
+    await redisSet("config_extras", config);
+    res.json({ success: true, config });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo guardar" });
+  }
+});
+
+app.get("/api/regalo/precio", async (req, res) => {
+  try {
+    const config = await leerConfigExtras();
+    if (!config.regalosActivos) return res.status(404).json({ error: "No disponible" });
+    const bolsas = Number(req.query.bolsas);
+    if (!Number.isInteger(bolsas) || bolsas < 1 || bolsas > config.maxBolsasRegalo) return res.status(400).json({ error: "Número de bolsas no válido" });
+    const p = await precioTarjetaRegalo(String(req.query.lote || ""), bolsas);
+    res.json({ cafe: p.cafe, envio: p.envio, total: p.total });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Se llama al confirmarse el pago de una tarjeta regalo: se activa y se manda (o se programa) al destinatario
+async function activarTarjetaRegalo(session) {
+  const tarjetas = await leerTarjetasRegalo();
+  const t = tarjetas.find(x => x.sessionId === session.id);
+  if (!t || t.estado !== "pendiente_pago") return;
+  const config = await leerConfigExtras();
+  const ahora = new Date().toISOString();
+  t.estado = "activa";
+  t.fechaPago = ahora;
+  t.codigo = generarCodigoRegalo(new Set(tarjetas.map(x => x.codigo).filter(Boolean)));
+  t.caduca = sumarMeses(ahora, config.caducidadRegaloMeses);
+  t.saldo = t.importe;
+  t.paymentIntent = session.payment_intent || null;
+  await redisSet("tarjetas_regalo", tarjetas);
+
+  try {
+    await enviarCorreo({
+      from: REMITENTE_EMAIL,
+      to: t.comprador.email,
+      subject: `Tu tarjeta regalo AURINEGRA (${formatoEuros(t.importe)})`,
+      html: `
+        <p>Hola ${escaparHtml(t.comprador.nombre || "")}:</p>
+        <p>Gracias por regalar AURINEGRA. Este es el justificante de tu compra:</p>
+        <ul>
+          <li>Tarjeta regalo de <strong>${formatoEuros(t.importe)}</strong> (${t.bolsas} ${t.bolsas === 1 ? "bolsa" : "bolsas"} de 250 g con envío)</li>
+          <li>Para: ${escaparHtml(t.para.nombre)} (${escaparHtml(t.para.email)})</li>
+          <li>Se le enviará: ${t.fechaEnvio && new Date(t.fechaEnvio) > new Date() ? fechaLarga(t.fechaEnvio) : "ahora mismo"}</li>
+          <li>Código: <strong>${t.codigo}</strong> · válido hasta el ${fechaLarga(t.caduca)}</li>
+          <li>Pedido ${escaparHtml(t.numeroPedido)}</li>
+        </ul>
+        <p>La factura se emite cuando se canjea la tarjeta.</p>
+      `
+    });
+  } catch (error) {
+    console.error("Regalo: no se pudo enviar el justificante:", error.message);
+  }
+  await avisarEmpresaTexto("🎁 Tarjeta regalo vendida", `${t.comprador.email} ha comprado una tarjeta regalo de ${formatoEuros(t.importe)} para ${t.para.email} (${t.numeroPedido}).`);
+  await enviarRegalosProgramados();
+}
+
+// Manda al destinatario las tarjetas pagadas cuya fecha de envío ya ha llegado
+async function enviarRegalosProgramados() {
+  if (!redisConfigurado()) return;
+  const tarjetas = await leerTarjetasRegalo();
+  const pendientes = tarjetas.filter(t => t.estado === "activa" && !t.enviadaDestinatario && (!t.fechaEnvio || new Date(t.fechaEnvio).getTime() <= Date.now()));
+  for (const t of pendientes) {
+    try {
+      await enviarCorreo({
+        from: REMITENTE_EMAIL,
+        to: t.para.email,
+        subject: `${t.comprador.nombre || "Alguien"} te regala café AURINEGRA`,
+        html: `
+          <p>Hola ${escaparHtml(t.para.nombre)}:</p>
+          <p><strong>${escaparHtml(t.comprador.nombre || "Alguien especial")}</strong> te regala café de especialidad AURINEGRA, del cafetal de nuestra familia en Mistrató (Colombia).</p>
+          ${t.mensaje ? `<p style="margin:18px 0;padding:14px 18px;border-left:3px solid #C9A24B;background:#faf6ee;font-style:italic;">${escaparHtml(t.mensaje).replace(/\n/g, "<br>")}</p>` : ""}
+          <p>Tu tarjeta regalo tiene <strong>${formatoEuros(t.importe)}</strong> de saldo (${t.bolsas} ${t.bolsas === 1 ? "bolsa" : "bolsas"} de 250 g con el envío incluido):</p>
+          <p style="text-align:center;margin:22px 0;"><span style="display:inline-block;padding:12px 22px;border:2px dashed #C9A24B;border-radius:10px;font-size:20px;font-weight:bold;letter-spacing:2px;color:#2B1A12;">${t.codigo}</span></p>
+          <p>Elige tu café en la tienda y escribe el código en el carrito, en «¿Tienes un código de descuento?». Es válido hasta el <strong>${fechaLarga(t.caduca)}</strong>; si no gastas todo el saldo en un pedido, lo que sobre se queda para otro.</p>
+          ${botonCorreo(`${URL_WEB}/tienda.html`, "Elegir mi café")}
+        `
+      });
+      const lista = await leerTarjetasRegalo();
+      const x = lista.find(y => y.id === t.id);
+      if (x) { x.enviadaDestinatario = new Date().toISOString(); await redisSet("tarjetas_regalo", lista); }
+    } catch (error) {
+      console.error(`Regalo ${t.id}: no se pudo enviar al destinatario:`, error.message);
+    }
+  }
+}
+setInterval(() => enviarRegalosProgramados().catch(error => console.error("Regalos:", error.message)), 60 * 60 * 1000);
+
+// Al confirmarse el pago de un pedido pagado (en parte) con tarjeta regalo: la retención pasa a gasto
+async function consumirSaldoRegalo(pedido) {
+  const uso = pedido.pagoTarjetaRegalo;
+  if (!uso || uso.consumido) return;
+  const tarjetas = await leerTarjetasRegalo();
+  const t = tarjetas.find(x => x.codigo === uso.codigo);
+  if (!t) return;
+  t.retenciones = (t.retenciones || []).filter(r => r.pedidoId !== pedido.id);
+  t.saldo = redondear2(Math.max(0, t.saldo - uso.importe));
+  t.usos = (t.usos || []).concat({ fecha: new Date().toISOString(), pedido: pedido.numeroPedido, importe: uso.importe });
+  await redisSet("tarjetas_regalo", tarjetas);
+  uso.consumido = true;
+}
+
+// Pago no completado: se libera lo retenido
+async function liberarSaldoRegalo(pedidoId) {
+  const tarjetas = await leerTarjetasRegalo();
+  let cambio = false;
+  for (const t of tarjetas) {
+    const antes = (t.retenciones || []).length;
+    t.retenciones = (t.retenciones || []).filter(r => r.pedidoId !== pedidoId);
+    if (t.retenciones.length !== antes) cambio = true;
+  }
+  if (cambio) await redisSet("tarjetas_regalo", tarjetas);
+}
+
+app.get("/api/suscripciones-admin", requiereAdmin, async (req, res) => {
+  try {
+    const [subs, tarjetas, config] = await Promise.all([leerSuscripciones(), leerTarjetasRegalo(), leerConfigExtras()]);
+    res.json({
+      config,
+      suscripciones: subs.slice().reverse().map(({ token, stripePaymentMethod, ...resto }) => resto),
+      // Solo las pagadas (las «pendiente_pago» y «cancelada» son pagos que no se terminaron)
+      tarjetas: tarjetas.slice().reverse().filter(t => t.estado !== "pendiente_pago" && t.estado !== "cancelada").map(t => ({ ...t, saldoLibre: saldoLibre(t) }))
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo leer" });
+  }
+});
+
+app.post("/api/suscripciones-admin/:id/cancelar", requiereAdmin, async (req, res) => {
+  try {
+    const lista = await leerSuscripciones();
+    const s = lista.find(x => x.id === req.params.id);
+    if (!s) return res.status(404).json({ error: "No encontrada" });
+    s.estado = "cancelada";
+    s.fechaCancelacion = new Date().toISOString();
+    await redisSet("suscripciones", lista);
+    res.json({ success: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo cancelar" });
+  }
+});
 
 // ---- Solicitudes de profesionales (contacto.html) ----
 // Llegan a info@ con el formato de AURINEGRA, con «Responder» directo al cliente y un Excel (CSV) adjunto
@@ -3517,6 +4717,14 @@ app.post("/contacto", async (req, res) => {
 });
 
 
+
+// Cualquier dirección que no exista: página 404 con el estilo de la web (las llamadas /api/ siguen respondiendo JSON)
+app.use((req, res) => {
+  if (req.method === "GET" && !req.path.startsWith("/api/") && req.accepts("html")) {
+    return res.status(404).sendFile(path.join(__dirname, "404.html"));
+  }
+  res.status(404).json({ error: "No encontrado" });
+});
 
 const PORT = process.env.PORT || 3000;
 

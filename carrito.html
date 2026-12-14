@@ -4,6 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Carrito | AURINEGRA</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="img/favicon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="robots" content="noindex">
 
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
 
@@ -1205,7 +1210,22 @@ html body .page-back-wrap,html body .historia-back-wrap,html body .volver-wrap{p
 html body .page-back-link,html body .historia-back-link,html body .volver-link{display:inline-block !important;font-family:'Lato',Arial,sans-serif !important;font-size:18px !important;font-weight:900 !important;letter-spacing:.5px !important;line-height:1.6 !important;white-space:nowrap !important;text-decoration:none !important;margin:0 !important;padding:0 !important}
 @media(max-width:850px){html body .page-back-wrap,html body .historia-back-wrap,html body .volver-wrap{padding:14px 22px 0 !important}html body .page-back-link,html body .historia-back-link,html body .volver-link{font-size:16px !important}}
 @media(min-width:851px) and (max-width:1299px){html body #main-menu{gap:16px !important}html body #main-menu a{font-size:12px !important;letter-spacing:.7px !important}html body header:not(#_) .brand span{font-size:30px !important}}
-@media(min-width:851px) and (max-width:1099px){html body header:not(#_){padding-left:3% !important;padding-right:3% !important}html body #main-menu{gap:11px !important}html body #main-menu a{font-size:11px !important;letter-spacing:.3px !important}html body header:not(#_) .brand span{font-size:25px !important}}</style></head>
+@media(min-width:851px) and (max-width:1099px){html body header:not(#_){padding-left:3% !important;padding-right:3% !important}html body #main-menu{gap:11px !important}html body #main-menu a{font-size:11px !important;letter-spacing:.3px !important}html body header:not(#_) .brand span{font-size:25px !important}}</style><style id="estilo-codigo-descuento">
+.codigo-descuento{margin-top:16px;font-size:14px}
+.codigo-descuento summary{cursor:pointer;color:#e2c47d;font-weight:700;list-style:none}
+.codigo-descuento summary::-webkit-details-marker{display:none}
+.codigo-descuento summary::before{content:"+ ";font-weight:900}
+.codigo-descuento[open] summary::before{content:"− "}
+.codigo-fila{display:flex;gap:8px;margin-top:10px}
+.codigo-fila input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(226,196,125,.35);background:rgba(255,255,255,.06);color:#f5f1e8;font:700 14px 'Lato',Arial,sans-serif;letter-spacing:1px;text-transform:uppercase}
+.codigo-btn{padding:10px 16px;border-radius:10px;border:1px solid #c8a96a;background:transparent;color:#e2c47d;font:900 13px 'Lato',Arial,sans-serif;cursor:pointer}
+.codigo-btn:hover{background:rgba(200,169,106,.15)}
+.codigo-msg{margin:8px 0 0;font-size:13px;line-height:1.45}
+.codigo-msg.ok{color:#e2c47d}
+.codigo-msg.error{color:#e5675e}
+.cart-descuento .descuento-importe{font-weight:900;color:#e2c47d}
+.cart-descuento .codigo-quitar{width:100%;background:none;border:0;padding:0;text-align:left;color:var(--muted,#b9ad9c);font-size:12.5px;text-decoration:underline;cursor:pointer}
+</style></head>
 
 <body>
 
@@ -1364,6 +1384,18 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
 
       <div id="cart-items"></div>
 
+      <!-- Código de bienvenida de la newsletter (solo primera compra; el servidor lo vuelve a comprobar al pagar) -->
+      <details class="codigo-descuento" id="codigo-descuento">
+        <summary>¿Tienes un código de descuento?</summary>
+        <div class="codigo-fila">
+          <input type="text" id="codigo-input" maxlength="40" placeholder="BIENVENIDA-XXXXXX" autocomplete="off" spellcheck="false">
+          <button type="button" class="codigo-btn" id="codigo-btn" onclick="aplicarCodigo()">Aplicar</button>
+        </div>
+        <p class="codigo-msg" id="codigo-msg" hidden></p>
+      </details>
+
+      <div class="cart-shipping cart-descuento" id="cart-descuento"></div>
+
       <div class="cart-shipping" id="cart-shipping"></div>
 
       <div class="cart-total">
@@ -1480,8 +1512,37 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         return;
       }
 
+      const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const especial = carrito.find(i => i && (i.tipo === "suscripcion" || i.tipo === "regalo"));
+      const cajaCodigo = document.querySelector(".codigo-descuento");
+      if (cajaCodigo) cajaCodigo.hidden = Boolean(especial);
+      if (especial && descuentoAplicado) { descuentoAplicado = null; mensajeCodigo("", ""); }
+
       cartItems.innerHTML = carrito.map((item, index) => {
         const subtotal = Number(item.precio) * Number(item.cantidad);
+        // Suscripción y tarjeta regalo: sin botones de cantidad (van siempre solas en el carrito)
+        if (item.tipo === "suscripcion" || item.tipo === "regalo") {
+          const detalles = item.tipo === "regalo"
+            ? [`Para ${esc(item.para && item.para.nombre)} (${esc(item.para && item.para.email)})`, `${item.bolsas} ${Number(item.bolsas) === 1 ? "bolsa" : "bolsas"} de 250 g con envío`, item.fechaEnvio ? `se le envía el ${new Date(item.fechaEnvio + "T12:00:00").toLocaleDateString("es-ES")}` : "se le envía al pagar"].join(" · ")
+            : [esc(item.proceso), `Lote ${esc(item.lote)}`, "2 bolsas de 250 g", esc(item.molienda), "cada mes · cancela cuando quieras"].filter(Boolean).join(" · ");
+          return `
+          <div class="cart-item">
+            <div class="cart-item-top">
+              <div>
+                <strong>${item.tipo === "regalo" ? "🎁 Tarjeta regalo AURINEGRA" : "Suscripción mensual AURINEGRA"}</strong>
+                <span class="cart-item-meta">${detalles}</span>
+              </div>
+              <span class="cart-item-price">
+                ${subtotal.toLocaleString("es-ES", { style: "currency", currency: "EUR" })}
+              </span>
+            </div>
+            <div class="cart-item-actions">
+              <span class="cart-item-meta">${item.tipo === "regalo" ? "Importe exacto del café y el envío" : "Precio del primer mes con el descuento de suscriptor"}</span>
+              <button class="remove-btn" onclick="removeItem(${index})">Eliminar</button>
+            </div>
+          </div>
+        `;
+        }
         const pesoLabel = item.peso === "1000" || Number(item.peso) === 1000 ? "1 kg" : `${item.peso} g`;
         const detalles = [
           item.proceso,
@@ -1520,7 +1581,36 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         return sum + Number(item.precio) * Number(item.cantidad);
       }, 0);
 
-      const envio = calcularEnvioCarrito(totalCafe);
+      // La tarjeta regalo ya lleva el envío dentro de su precio
+      if (especial && especial.tipo === "regalo") {
+        if (cartShipping) cartShipping.innerHTML = `<span>Envío</span><span class="shipping-free">Incluido en la tarjeta</span>`;
+        const cartDescuentoR = document.getElementById("cart-descuento");
+        if (cartDescuentoR) cartDescuentoR.innerHTML = "";
+        const textoR = totalCafe.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+        cartTotal.textContent = textoR;
+        paybarTotal.textContent = textoR;
+        return;
+      }
+
+      // Descuento de bienvenida (si hay un código aplicado y válido). La tarjeta regalo se descuenta al final (café + envío).
+      const esRegalo = descuentoAplicado && descuentoAplicado.tipo === "regalo";
+      const importeDescuento = descuentoAplicado && !esRegalo
+        ? carrito.reduce((sum, item) => {
+            const p = Number(item.precio);
+            return sum + (p - Math.round(p * (1 - descuentoAplicado.porcentaje / 100) * 100) / 100) * Number(item.cantidad);
+          }, 0)
+        : 0;
+      const totalCafeConDescuento = totalCafe - importeDescuento;
+      const cartDescuento = document.getElementById("cart-descuento");
+      if (cartDescuento) {
+        cartDescuento.innerHTML = descuentoAplicado && !esRegalo ? `
+          <span>Descuento bienvenida (${descuentoAplicado.porcentaje} %)</span>
+          <span class="descuento-importe">−${importeDescuento.toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</span>
+          <button type="button" class="codigo-quitar" onclick="quitarCodigo()">Quitar código ${descuentoAplicado.codigo}</button>
+        ` : "";
+      }
+
+      const envio = calcularEnvioCarrito(totalCafeConDescuento);
 
       if (cartShipping) {
         if (envio.gratuito) {
@@ -1529,7 +1619,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
             <span class="shipping-free">Gratis</span>
           `;
         } else {
-          const faltan = (configEnvio.umbralGratis - totalCafe).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+          const faltan = (configEnvio.umbralGratis - totalCafeConDescuento).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
           cartShipping.innerHTML = `
             <span>Gastos de envío (${zonaEnvioCarrito() === "baleares" ? "Baleares" : "Península"})</span>
             <span class="shipping-amount">${envio.total.toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</span>
@@ -1538,7 +1628,20 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         }
       }
 
-      const totalFinal = totalCafe + envio.total;
+      let totalFinal = totalCafeConDescuento + envio.total;
+      if (esRegalo && cartDescuento) {
+        // Mismo cálculo que el servidor: si quedaran menos de 0,50 € por pagar, se usa algo menos de saldo
+        let usar = Math.min(descuentoAplicado.saldo, totalFinal);
+        const resto = totalFinal - usar;
+        if (resto > 0 && resto < 0.5) usar = totalFinal - 0.5;
+        usar = Math.round(usar * 100) / 100;
+        cartDescuento.innerHTML = `
+          <span>Tarjeta regalo (saldo ${descuentoAplicado.saldo.toLocaleString("es-ES", { style: "currency", currency: "EUR" })})</span>
+          <span class="descuento-importe">−${usar.toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</span>
+          <button type="button" class="codigo-quitar" onclick="quitarCodigo()">Quitar código ${descuentoAplicado.codigo}</button>
+        `;
+        totalFinal = Math.round((totalFinal - usar) * 100) / 100;
+      }
       const totalTexto = totalFinal.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
 
       cartTotal.textContent = totalTexto;
@@ -1893,6 +1996,53 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       });
     }
 
+    // ---- Código de descuento (bienvenida de la newsletter) ----
+    var descuentoAplicado = null; // { codigo, porcentaje } (var: renderCart puede ejecutarse antes de esta línea)
+
+    function mensajeCodigo(texto, tipo) {
+      const msg = document.getElementById("codigo-msg");
+      msg.textContent = texto;
+      msg.className = `codigo-msg ${tipo || ""}`;
+      msg.hidden = !texto;
+    }
+
+    async function aplicarCodigo() {
+      const codigo = document.getElementById("codigo-input").value.trim().toUpperCase();
+      if (!codigo) { mensajeCodigo("Escribe el código.", "error"); return; }
+      const cliente = leerClienteFormulario();
+      const btn = document.getElementById("codigo-btn");
+      btn.disabled = true;
+      try {
+        const r = await fetch("/api/descuento/comprobar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ codigo, email: cliente.email || "", dni: cliente.dni || "" })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.valido) throw new Error(d.error || "No se pudo comprobar el código.");
+        if (d.tipo === "regalo") {
+          descuentoAplicado = { tipo: "regalo", codigo: d.codigo, saldo: Number(d.saldo) };
+          mensajeCodigo(`Tarjeta regalo aplicada: tienes ${Number(d.saldo).toLocaleString("es-ES", { style: "currency", currency: "EUR" })} de saldo (válido hasta el ${new Date(d.caduca).toLocaleDateString("es-ES")}). Lo que no gastes se queda para otra compra.`, "ok");
+        } else {
+          descuentoAplicado = { codigo: d.codigo, porcentaje: d.porcentaje };
+          mensajeCodigo(`Código aplicado: ${d.porcentaje} % de descuento en el café. Solo vale para tu primera compra.`, "ok");
+        }
+      } catch (error) {
+        descuentoAplicado = null;
+        mensajeCodigo(error.message, "error");
+      } finally {
+        btn.disabled = false;
+        renderCart();
+      }
+    }
+
+    function quitarCodigo() {
+      descuentoAplicado = null;
+      document.getElementById("codigo-input").value = "";
+      mensajeCodigo("", "");
+      renderCart();
+    }
+
     async function pagar() {
       if (carrito.length === 0) {
         alert("Tu carrito está vacío.");
@@ -1933,7 +2083,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
           headers: {
             "Content-Type": "application/json"
           },
-          body: JSON.stringify({ carrito, cliente, aceptaCondiciones: true })
+          body: JSON.stringify({ carrito, cliente, aceptaCondiciones: true, codigoDescuento: descuentoAplicado ? descuentoAplicado.codigo : undefined })
         });
 
         const session = await response.json().catch(() => ({}));
@@ -1952,6 +2102,13 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
           const aviso = new Error(session.error || "El servidor respondió con un error.");
           aviso.paraCliente = Boolean(session.error);
           throw aviso;
+        }
+
+        // La tarjeta regalo lo ha pagado todo: no hace falta pasar por Stripe
+        if (session.pagadoConRegalo) {
+          localStorage.setItem("carrito", "[]");
+          location.href = `success.html?pedido=${encodeURIComponent(session.numeroPedido || "")}`;
+          return;
         }
 
         if (!session.id) {
