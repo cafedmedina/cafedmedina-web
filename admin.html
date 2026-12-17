@@ -2973,8 +2973,27 @@
               <input type="checkbox" ${s.respondido ? "checked" : ""} onchange="marcarProfesionalRespondido('${s.id}', this.checked)"> Respondido
             </label>
             ${s.respondido && s.fechaRespondido ? `<small>${new Date(s.fechaRespondido).toLocaleDateString("es-ES")}</small>` : ""}
+            <button type="button" class="btn-secondary btn btn-small" style="margin-top:8px" onclick="borrarProfesional('${s.id}')">Borrar</button>
           </div>
         </div>`).join("");
+    }
+
+    async function borrarProfesional(id) {
+      const s = profesionalesCache.find(x => x.id === id);
+      if (!confirm(`¿Borrar la solicitud de ${s ? s.empresa : "este profesional"}? No se puede deshacer.`)) return;
+      try {
+        const r = await fetch(`/api/solicitudes-profesionales/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: { "x-admin-token": getToken() }
+        });
+        const datos = await r.json();
+        if (!r.ok) throw new Error(datos.error || "No se pudo borrar");
+        profesionalesCache = profesionalesCache.filter(x => x.id !== id);
+        renderProfesionales();
+      } catch (e) {
+        alert(e.message);
+        cargarProfesionales();
+      }
     }
 
     async function marcarProfesionalRespondido(id, valor) {

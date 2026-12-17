@@ -4638,6 +4638,20 @@ app.post("/api/solicitudes-profesionales/:id/respondido", requiereAdmin, async (
   }
 });
 
+// Borra una solicitud (p. ej. las de prueba). Solo desde el panel de administración.
+app.delete("/api/solicitudes-profesionales/:id", requiereAdmin, async (req, res) => {
+  try {
+    const lista = await redisGet("solicitudes_profesionales", []);
+    const resto = lista.filter(x => x.id !== req.params.id);
+    if (resto.length === lista.length) return res.status(404).json({ error: "Solicitud no encontrada" });
+    await redisSet("solicitudes_profesionales", resto);
+    res.json({ success: true, quedan: resto.length });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo borrar la solicitud" });
+  }
+});
+
 app.get("/api/solicitudes-profesionales/excel", requiereAdmin, async (req, res) => {
   try {
     const lista = await redisGet("solicitudes_profesionales", []);
