@@ -142,7 +142,10 @@ app.use(express.json());
 
 const CATALOGO_FILE = path.join(__dirname, "data", "lotes.json");
 const PESOS_VALIDOS = ["250", "500", "1000"];
-const ESTADOS_VALIDOS = ["activo", "archivado"];
+// activo = a la venta · archivado = lote anterior (se ve en el Pasaporte, no se vende)
+// prueba = lote de prueba NO comercial (muestras): nunca sale en la web pública ni se vende; solo en el panel
+const ESTADOS_VALIDOS = ["activo", "archivado", "prueba"];
+const esLoteDePrueba = lote => Boolean(lote && lote.estado === "prueba");
 
 // El café llega ya tostado de Colombia: el tueste es un dato fijo de cada lote, no lo elige el cliente.
 const TUESTES = {
@@ -162,6 +165,17 @@ const CATA_DIR = path.join(__dirname, "cata");
 
 function rutaFichaCata(codigo) {
   return path.join(CATA_DIR, `${String(codigo).toLowerCase()}.pdf`);
+}
+
+// Ficha de cata de un lote: se busca por su código y, si el lote se renombró, también por sus códigos
+// anteriores (el PDF sigue en la carpeta cata/ con el nombre que tenía).
+function rutaFichaDeLote(lote) {
+  const codigos = [lote.codigo, ...(Array.isArray(lote.codigosAnteriores) ? lote.codigosAnteriores : [])];
+  for (const codigo of codigos) {
+    const ruta = rutaFichaCata(codigo);
+    if (fs.existsSync(ruta)) return ruta;
+  }
+  return rutaFichaCata(lote.codigo);
 }
 
 // La ficha de los lotes (catálogo) vive en Redis ("catalogo"), que es permanente: lo que se cambia en el
@@ -294,6 +308,11 @@ app.put("/api/catalogo", requiereAdmin, async (req, res) => {
       // Productor(es) de este lote (ids de la pestaña Productores). Vacío = el productor principal.
       lote.productores = Array.isArray(lote.productores)
         ? [...new Set(lote.productores.map(id => String(id || "").trim().toLowerCase()).filter(id => /^[a-z0-9-]{1,60}$/.test(id)))].slice(0, 10)
+        : [];
+
+      // Nombres que tuvo el lote antes de renombrarlo (los pone el servidor al renombrar; se conservan al guardar).
+      lote.codigosAnteriores = Array.isArray(lote.codigosAnteriores)
+        ? [...new Set(lote.codigosAnteriores.map(c => String(c || "").trim().toUpperCase()).filter(c => /^[A-Z0-9][A-Z0-9-]{1,39}$/.test(c) && c !== codigo))].slice(0, 10)
         : [];
 
       lote.codigo = codigo;
@@ -817,7 +836,7 @@ async function construirLotesConStock() {
       stock[peso] = { real: r, reservado: rv, disponible: Math.max(0, r - rv) };
     }
 
-    lotes[codigo] = { ...catalogo[codigo], fichaCata: fs.existsSync(rutaFichaCata(codigo)), stock };
+    lotes[codigo] = { ...catalogo[codigo], fichaCata: fs.existsSync(rutaFichaDeLote({ ...catalogo[codigo], codigo })), stock };
   }
 
   return lotes;
@@ -831,6 +850,9 @@ app.get("/api/lotes", async (req, res) => {
     const lotes = {};
 
     for (const codigo of Object.keys(lotesCompletos)) {
+      // Los lotes de prueba (muestras, no comerciales) nunca salen en la web pública.
+      if (esLoteDePrueba(lotesCompletos[codigo])) continue;
+
       // El código secreto del rasca nunca sale en la información pública de los lotes.
       const { stock, codigoAcceso, ...resto } = lotesCompletos[codigo];
       const stockPublico = {};
@@ -856,11 +878,11 @@ app.get("/api/cata/:codigo", async (req, res) => {
   const catalogo = await leerCatalogo();
   const lote = catalogo[req.params.codigo];
 
-  if (!lote || req.get("x-visor-cata") !== "1") {
+  if (!lote || esLoteDePrueba(lote) || req.get("x-visor-cata") !== "1") {
     return res.status(404).json({ error: "Ficha de cata no disponible" });
   }
 
-  const ruta = rutaFichaCata(lote.codigo);
+  const ruta = rutaFichaDeLote(lote);
   if (!fs.existsSync(ruta)) {
     return res.status(404).json({ error: "Ficha de cata no disponible" });
   }
@@ -932,7 +954,7 @@ async function loteDeCodigoAcceso(req, res) {
   const codigo = normalizarCodigoAcceso(req.body && req.body.codigo);
   const catalogo = await leerCatalogo();
   const lote = codigo ? Object.values(catalogo).find(l => normalizarCodigoAcceso(l.codigoAcceso) === codigo) : null;
-  if (!lote || lote.estado === "archivado") {
+  if (!lote || lote.estado === "archivado" || esLoteDePrueba(lote)) {
     registrarVez(claveFallos);
     res.status(404).json({ error: "Código no válido. Revisa el código del rasca de tu bolsa." });
     return null;
@@ -946,7 +968,7 @@ app.post("/api/acceso", async (req, res) => {
     const lote = await loteDeCodigoAcceso(req, res);
     if (!lote) return;
     const { codigoAcceso, precios, ...publico } = lote;
-    res.json({ ...publico, fichaCata: fs.existsSync(rutaFichaCata(lote.codigo)), productoresInfo: productoresDelLote(lote, await leerProductores()) });
+    res.json({ ...publico, fichaCata: fs.existsSync(rutaFichaDeLote(lote)), productoresInfo: productoresDelLote(lote, await leerProductores()) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo comprobar el código" });
@@ -958,7 +980,7 @@ app.post("/api/acceso/cata", async (req, res) => {
   try {
     const lote = await loteDeCodigoAcceso(req, res);
     if (!lote) return;
-    const ruta = rutaFichaCata(lote.codigo);
+    const ruta = rutaFichaDeLote(lote);
     if (!fs.existsSync(ruta)) {
       return res.status(404).json({ error: "Ficha de cata no disponible" });
     }
@@ -984,11 +1006,80 @@ app.get("/lote/:codigo", async (req, res) => {
   const codigo = String(req.params.codigo).trim().toUpperCase();
   const catalogo = await leerCatalogo();
 
-  if (!catalogo[codigo]) {
+  // Si el lote se renombró, la dirección con el nombre viejo lleva a su ficha con el nombre nuevo.
+  const actual = catalogo[codigo]
+    ? codigo
+    : Object.keys(catalogo).find(c => (catalogo[c].codigosAnteriores || []).includes(codigo));
+
+  if (!actual || esLoteDePrueba(catalogo[actual])) {
     return res.redirect(302, "/pasaporte.html");
   }
 
-  res.redirect(302, `/ficha-cata.html?lote=${encodeURIComponent(codigo)}`);
+  res.redirect(302, `/ficha-cata.html?lote=${encodeURIComponent(actual)}`);
+});
+
+// Renombrar un lote (p. ej. DM-2026-001 → DM-2026-000). Pasa al nombre nuevo la ficha del catálogo y su stock.
+// El código del rasca va dentro de la ficha, así que sigue funcionando igual; el QR del empaque (/lote) no lleva
+// el nombre del lote. Los pedidos ya hechos conservan el nombre que tenían (son historial).
+app.post("/api/lotes/renombrar", requiereAdmin, async (req, res) => {
+  try {
+    const viejo = String((req.body && req.body.viejo) || "").trim();
+    const nuevo = String((req.body && req.body.nuevo) || "").trim().toUpperCase().replace(/\s+/g, "-");
+
+    if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(nuevo)) {
+      return res.status(400).json({ error: "El nombre nuevo solo puede llevar letras, números y guiones (por ejemplo DM-2026-000)." });
+    }
+
+    const catalogo = await leerCatalogo();
+    if (!catalogo[viejo]) {
+      return res.status(404).json({ error: `No existe el lote "${viejo}". Guarda el catálogo y vuelve a intentarlo.` });
+    }
+    if (nuevo === viejo) {
+      return res.status(400).json({ error: "El nombre nuevo es igual al actual." });
+    }
+    if (catalogo[nuevo] || Object.values(catalogo).some(l => (l.codigosAnteriores || []).includes(nuevo) && l.codigo !== viejo)) {
+      return res.status(400).json({ error: `Ya hay un lote que se llama o se llamó "${nuevo}". Elige otro nombre.` });
+    }
+
+    const stockReal = await leerStockReal();
+    const reservado = await leerReservado();
+
+    // Con bolsas pagadas pendientes de enviar no se renombra: al enviarlas se descuentan con el nombre del pedido.
+    const pendientes = Object.values(reservado[viejo] || {}).reduce((s, n) => s + Number(n || 0), 0);
+    if (pendientes > 0) {
+      return res.status(400).json({ error: `El lote "${viejo}" tiene ${pendientes} bolsa(s) pagadas pendientes de enviar. Envíalas antes de renombrarlo.` });
+    }
+
+    // Catálogo: mismo orden, la ficha cambia de nombre y recuerda el anterior.
+    const nuevoCatalogo = {};
+    for (const codigo of Object.keys(catalogo)) {
+      if (codigo !== viejo) {
+        nuevoCatalogo[codigo] = catalogo[codigo];
+        continue;
+      }
+      const anteriores = [viejo, ...(catalogo[viejo].codigosAnteriores || [])].filter(c => c !== nuevo);
+      nuevoCatalogo[nuevo] = { ...catalogo[viejo], codigo: nuevo, codigosAnteriores: [...new Set(anteriores)].slice(0, 10) };
+    }
+    await guardarCatalogo(nuevoCatalogo);
+
+    // Stock: las unidades pasan al nombre nuevo
+    if (stockReal[viejo]) {
+      stockReal[nuevo] = stockReal[viejo];
+      delete stockReal[viejo];
+      await redisSet("stock_real", stockReal);
+    }
+    if (reservado[viejo]) {
+      delete reservado[viejo];
+      await redisSet("stock_reservado", reservado);
+    }
+
+    await registrarMovimiento({ tipo: "renombrar_lote", codigo: nuevo, peso: "", campo: "nombre", anterior: viejo, nuevo, diferencia: 0 });
+
+    res.json({ success: true, viejo, nuevo });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo renombrar el lote" });
+  }
 });
 
 // Privado: detalle real/reservado/disponible para el panel de administración.

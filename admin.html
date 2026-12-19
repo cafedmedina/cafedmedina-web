@@ -1110,7 +1110,12 @@
 
   <script>
     const PESOS = ["250", "500", "1000"];
-    const ESTADOS = ["activo", "archivado"];
+    const ESTADOS = ["activo", "archivado", "prueba"];
+    const ETIQUETAS_ESTADO = {
+      activo: "activo (a la venta)",
+      archivado: "archivado (lote anterior, se ve en el Pasaporte)",
+      prueba: "prueba (no comercial: muestras, nunca sale en la web)"
+    };
     const TUESTES = { "suave": "Suave", "medio": "Medio", "medio-plus": "Medio +", "medio-alto": "Medio-alto", "alto": "Alto" };
 
     let lotes = {};
@@ -1420,9 +1425,58 @@
 
     // ---------------------------------------------------------------- CATÁLOGO ----------------------------------------------------------------
 
+    // Clave interna de la ficha mientras el lote nuevo no se ha guardado (no es el código del lote).
     function nuevoCodigoTemporal() {
       contadorNuevos++;
       return `NUEVO-${contadorNuevos}`;
+    }
+
+    // Código que toca al lote nuevo: DM-<año>-<siguiente número de ese año>. Cuenta también los nombres
+    // anteriores de lotes renombrados y los lotes nuevos sin guardar, para no repetir nunca un código.
+    function siguienteCodigoLote() {
+      const año = new Date().getFullYear();
+      const patron = new RegExp(`^DM-${año}-(\\d{3,})$`);
+      let mayor = 0;
+      Object.values(lotes).forEach(l => {
+        [l.codigo, ...(l.codigosAnteriores || [])].forEach(c => {
+          const m = patron.exec(String(c || "").toUpperCase());
+          if (m) mayor = Math.max(mayor, Number(m[1]));
+        });
+      });
+      return `DM-${año}-${String(mayor + 1).padStart(3, "0")}`;
+    }
+
+    async function renombrarLote(codigo) {
+      const nuevo = (prompt(
+        `Nuevo nombre para el lote "${codigo}" (por ejemplo DM-2026-000).\n\n` +
+        "Su stock y su código del rasca pasan al nombre nuevo. El QR del empaque sigue funcionando igual. " +
+        "Los pedidos ya hechos conservan el nombre antiguo.\n\n" +
+        "Si tienes cambios sin guardar en el catálogo, pulsa Cancelar y guárdalos antes.",
+        codigo
+      ) || "").trim().toUpperCase().replace(/\s+/g, "-");
+
+      if (!nuevo || nuevo === codigo) return;
+
+      const feedback = document.getElementById("catalogo-feedback");
+      feedback.className = "";
+      feedback.textContent = "Renombrando...";
+
+      try {
+        const response = await fetch("/api/lotes/renombrar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-admin-token": getToken() },
+          body: JSON.stringify({ viejo: codigo, nuevo })
+        });
+        const resultado = await response.json();
+        if (!response.ok) throw new Error(resultado.error || "No se pudo renombrar el lote");
+
+        feedback.className = "success-msg";
+        feedback.textContent = `Lote "${codigo}" renombrado a "${nuevo}".`;
+        await cargarLotes();
+      } catch (error) {
+        feedback.className = "error-msg";
+        feedback.textContent = error.message || "No se pudo renombrar el lote.";
+      }
     }
 
     // Código secreto del rasca (8 caracteres, sin letras que se confunden: 0/O, 1/I/L).
@@ -1445,7 +1499,7 @@
       const codigoTemporal = nuevoCodigoTemporal();
 
       lotes[codigoTemporal] = {
-        codigo: codigoTemporal,
+        codigo: siguienteCodigoLote(),
         proceso: "",
         cosecha: "",
         finca: "",
@@ -1497,19 +1551,24 @@
         return `
           <div class="lote-card" data-codigo="${codigo}">
             <div class="lote-card-head">
-              <h2>${esNuevo ? "Lote nuevo" : lote.codigo}</h2>
+              <h2>${esNuevo ? "Lote nuevo" : lote.codigo}${lote.estado === "prueba" ? ` <small class="subtitle">· de prueba, no comercial</small>` : ""}</h2>
               <button class="btn-danger btn btn-small" onclick="eliminarLote('${codigo}')">Eliminar</button>
             </div>
 
             <div class="field-grid">
               <div class="field">
                 <label>Código de lote</label>
-                <input
-                  data-field="codigo"
-                  type="text"
-                  value="${lote.codigo || ""}"
-                  ${esNuevo ? "" : "readonly"}
-                  placeholder="DM-2026-004">
+                <div style="display:flex; gap:8px;">
+                  <input
+                    data-field="codigo"
+                    type="text"
+                    style="text-transform:uppercase;"
+                    value="${lote.codigo || ""}"
+                    ${esNuevo ? "" : "readonly"}
+                    placeholder="DM-2027-001">
+                  ${esNuevo ? "" : `<button type="button" class="btn btn-small" onclick="renombrarLote('${codigo}')">Renombrar</button>`}
+                </div>
+                ${(lote.codigosAnteriores || []).length ? `<small class="subtitle">Antes: ${lote.codigosAnteriores.join(", ")}</small>` : ""}
               </div>
 
               <div class="field">
@@ -1596,7 +1655,7 @@
                 <label>Estado</label>
                 <select data-field="estado">
                   ${ESTADOS.map(estado => `
-                    <option value="${estado}" ${lote.estado === estado ? "selected" : ""}>${estado}</option>
+                    <option value="${estado}" ${lote.estado === estado ? "selected" : ""}>${ETIQUETAS_ESTADO[estado] || estado}</option>
                   `).join("")}
                 </select>
               </div>
@@ -1642,8 +1701,13 @@
 
       cards.forEach(card => {
         const codigoOriginal = card.dataset.codigo;
-        const codigoNuevo = card.querySelector('[data-field="codigo"]').value.trim();
+        const codigoNuevo = card.querySelector('[data-field="codigo"]').value.trim().toUpperCase().replace(/\s+/g, "-");
         const codigo = codigoNuevo || codigoOriginal;
+
+        // Dos fichas con el mismo código se pisarían al guardar: se avisa en vez de perder una.
+        if (datos[codigo]) {
+          throw new Error(`Hay dos lotes con el código "${codigo}". Cambia el código del lote nuevo antes de guardar.`);
+        }
 
         const precios = {};
         PESOS.forEach(peso => {
@@ -1673,6 +1737,7 @@
           perfil: card.querySelector('[data-field="perfil"]').value.trim(),
           estado: card.querySelector('[data-field="estado"]').value,
           codigoAcceso: card.querySelector('[data-field="codigoAcceso"]').value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+          codigosAnteriores: (lotes[codigoOriginal] && lotes[codigoOriginal].codigosAnteriores) || [],
           precios
         };
       });
@@ -1683,13 +1748,13 @@
     async function guardarCatalogo() {
       const feedback = document.getElementById("catalogo-feedback");
       const btn = document.getElementById("save-catalogo-btn");
-      const datos = leerCatalogoFormulario();
 
       btn.disabled = true;
       feedback.className = "";
       feedback.textContent = "Guardando...";
 
       try {
+        const datos = leerCatalogoFormulario();
         const response = await fetch("/api/catalogo", {
           method: "PUT",
           headers: {
@@ -1728,7 +1793,13 @@
     }
 
     function descargarJson() {
-      const datos = leerCatalogoFormulario();
+      let datos;
+      try {
+        datos = leerCatalogoFormulario();
+      } catch (error) {
+        alert(error.message);
+        return;
+      }
       const blob = new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
 
@@ -3185,7 +3256,8 @@
         cancelacion: "Cancelación",
         devolucion: "Devolución",
         merma: "Merma",
-        correccion: "Corrección"
+        correccion: "Corrección",
+        renombrar_lote: "Lote renombrado"
       };
 
       const filas = movimientos.map(m => {
@@ -3197,7 +3269,7 @@
           <div class="movimiento-row">
             <div>${fecha}</div>
             <div>${m.codigo}</div>
-            <div>${etiquetaPesoAdmin(m.peso)}</div>
+            <div>${m.peso ? etiquetaPesoAdmin(m.peso) : "—"}</div>
             <div>${ETIQUETAS_TIPO[m.tipo] || m.tipo}</div>
             <div>${m.campo || "real"}</div>
             <div>${m.anterior}</div>
