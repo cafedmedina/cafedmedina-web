@@ -2676,8 +2676,28 @@ async function enviarSeguimientoPorEmail(pedido) {
 //
 // Variables de entorno: VERIFACTU_ACTIVO=1, VERIFACTU_ENTORNO=pruebas|produccion,
 // VERIFACTU_CERT_PATH (Secret File de Render con el .p12/.pfx) o VERIFACTU_CERT_BASE64, VERIFACTU_CERT_PASSWORD.
+// Opcional: VERIFACTU_DESDE=AAAA-MM-DD (p. ej. 2027-01-01). Con ella, VERI*FACTU se enciende solo ese día
+// a las 00:00 hora de Madrid; antes de esa fecha todo funciona como si no estuviera activo.
+// Si la fecha está mal escrita no se activa nunca (más vale no enviar que enviar antes de tiempo).
+const VERIFACTU_DESDE_TEXTO = String(process.env.VERIFACTU_DESDE || "").trim();
+const VERIFACTU_DESDE = !VERIFACTU_DESDE_TEXTO ? ""
+  : /^\d{4}-\d{2}-\d{2}$/.test(VERIFACTU_DESDE_TEXTO) ? VERIFACTU_DESDE_TEXTO
+  : "9999-12-31";
+if (VERIFACTU_DESDE === "9999-12-31") {
+  console.error(`VERI*FACTU: VERIFACTU_DESDE="${VERIFACTU_DESDE_TEXTO}" no tiene el formato AAAA-MM-DD; VERI*FACTU queda apagado.`);
+}
+
+function hoyMadridISO() {
+  const [dia, mes, anio] = verifactu.fechaMadrid(new Date()).split("-");
+  return `${anio}-${mes}-${dia}`;
+}
+
 const VERIFACTU = {
-  activo: process.env.VERIFACTU_ACTIVO === "1",
+  configurado: process.env.VERIFACTU_ACTIVO === "1",
+  desde: VERIFACTU_DESDE,
+  get activo() {
+    return this.configurado && (!this.desde || hoyMadridISO() >= this.desde);
+  },
   entorno: process.env.VERIFACTU_ENTORNO === "produccion" ? "produccion" : "pruebas",
   sistema: {
     nombreRazon: EMPRESA.nombre,
@@ -2891,8 +2911,11 @@ async function procesarColaVerifactu() {
   }
 }
 
-if (VERIFACTU.activo) {
-  console.log(`VERI*FACTU activo (entorno: ${VERIFACTU.entorno})`);
+// Si hay fecha de inicio, el temporizador corre desde ya: procesarColaVerifactu no hace nada hasta ese día.
+if (VERIFACTU.configurado) {
+  console.log(VERIFACTU.activo
+    ? `VERI*FACTU activo (entorno: ${VERIFACTU.entorno})`
+    : `VERI*FACTU programado: se activa el ${VERIFACTU.desde} (entorno: ${VERIFACTU.entorno})`);
   setInterval(() => procesarColaVerifactu().catch(error => console.error("VERI*FACTU:", error.message)), 60 * 1000);
 }
 
@@ -2910,6 +2933,7 @@ app.get("/api/verifactu/estado", requiereAdmin, async (req, res) => {
 
     res.json({
       activo: VERIFACTU.activo,
+      programadoDesde: VERIFACTU.configurado && !VERIFACTU.activo ? VERIFACTU.desde : "",
       entorno: VERIFACTU.entorno,
       enCola: Number(await redisComando("LLEN", vfClave("cola"))),
       ultimoEnvio: await redisGet(vfClave("ultimo_envio"), null),
