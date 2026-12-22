@@ -916,7 +916,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
 
       <div>
         <strong>Altitud</strong>
-        <span>A partir de 1.400 m s. n. m.</span>
+        <span>A partir de 1.450 m s. n. m.</span>
       </div>
     </div>
 
@@ -1001,7 +1001,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       </div>
       <div class="flip-back">
         <p>
-          Cultivado a partir de 1.400 m s. n. m., una altitud ideal para café arábica de especialidad.
+          Cultivado a partir de 1.450 m s. n. m., una altitud ideal para café arábica de especialidad.
           La maduración lenta del grano favorece el dulzor natural, una acidez elegante
           y mayor complejidad aromática en taza.
         </p>
@@ -1097,7 +1097,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
                     <svg class="trace-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M4 40l14-22 8 12 6-8 12 18z"/><path d="M14 24l4 3 4-3"/></svg>
                     <h3>Cultivo</h3>
                     <p id="tr-cultivo-texto">Fincas cafeteras de montaña del Eje Cafetero colombiano, donde nació AURINEGRA con el café de nuestra familia.</p>
-                    <span class="trace-dato" id="tr-altitud">A partir de 1.400 m s. n. m.</span>
+                    <span class="trace-dato" id="tr-altitud">A partir de 1.450 m s. n. m.</span>
                 </li>
                 <li class="trace-step">
                     <span class="trace-num">3</span>
@@ -1298,7 +1298,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
 
     // Procesos que aún no tienen lote: se anuncian como «Próximamente»
     const tiene = (palabra) => lotes.some(l => String(l.proceso || "").toLowerCase().includes(palabra));
-    [["honey", "Honey"], ["natural", "Natural"]].forEach(([palabra, nombre]) => {
+    [["lavado", "Lavado doble fermentación"], ["honey", "Honey"], ["natural", "Natural"]].forEach(([palabra, nombre]) => {
       if (!tiene(palabra)) {
         tarjetas.push(`
       <article class="lot-card">

@@ -1967,7 +1967,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       const catSCA = pSCA >= 90 ? "Excepcional" : pSCA >= 85 ? "Excelente" : pSCA >= 80 ? "Muy bueno" : "";
       document.getElementById("puntaje").textContent = lote.puntaje
         ? pSCA.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (catSCA ? ` · Café de especialidad ${catSCA.toLowerCase()}` : "")
-        : "—";
+        : "Pendiente de cata";   // lote sin puntaje todavía (p. ej. en preventa)
       document.getElementById("perfil").textContent = lote.perfil || "—";
 
       const enlacePasaporte = document.getElementById("ficha-pasaporte");
