@@ -829,6 +829,24 @@
       margin-bottom: 12px;
     }
 
+    .preventa-aviso {
+      margin: 0 0 14px;
+      padding: 10px 14px;
+      border-left: 3px solid #b8923e;
+      background: rgba(184,146,62,.10);
+      border-radius: 4px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .preventa-aviso strong {
+      display: block;
+      color: #8a6420;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      font-size: 12.5px;
+    }
+
     .stock-warning {
       display: inline-block;
       margin: -4px 0 14px;
@@ -1676,6 +1694,8 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
           <div class="price" id="precio">Selecciona un lote</div>
           <p class="tax" id="stock-info">Impuestos incluidos</p>
           <p class="stock-warning" id="stock-warning" hidden></p>
+          <!-- Preventa: el café aún no ha llegado; se reserva y se paga ahora, se envía cuando llegue -->
+          <div class="preventa-aviso" id="preventa-aviso" hidden></div>
 
           <!-- Sin 500 g / 1 kg pero con 250 g del mismo lote: se ofrece el mismo café en bolsas de 250 g -->
           <div class="alternativa" id="alternativa" hidden>
@@ -2199,6 +2219,18 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       warning.className = "stock-warning";
       addBtn.textContent = "Añadir al carrito";
 
+      // Preventa: aviso de cuándo se envía y botón «Reservar mi bolsa»
+      const avisoPreventa = document.getElementById("preventa-aviso");
+      const enPreventa = !!(lote && lote.preventa && vendible(lote, peso));
+      avisoPreventa.hidden = !enPreventa;
+      if (enPreventa) {
+        const llegada = String(lote.llegada || "").trim();
+        const cuando = !llegada ? "en cuanto llegue" : (/^(a |en |el |la |pr[oó]ximamente)/i.test(llegada) ? llegada : "a " + llegada);
+        avisoPreventa.innerHTML = `<strong>Preventa · Reserva tu bolsa</strong>` +
+          `Este café está de camino. Lo pagas ahora y te lo enviamos ${cuando.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]))}, recién tostado.`;
+        addBtn.textContent = "Reservar mi bolsa";
+      }
+
       const alternativa = document.getElementById("alternativa");
       alternativa.hidden = true;
       document.getElementById("avisame").hidden = true;
@@ -2496,7 +2528,8 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
     function actualizarExtras() {
       if (!configExtras) return;
       const lote = loteSeleccionado();
-      const hay250 = !!(lote && vendible(lote, "250"));
+      // El café en preventa solo se vende en compra normal: sin suscripción ni tarjeta regalo
+      const hay250 = !!(lote && !lote.preventa && vendible(lote, "250"));
 
       const sus = document.getElementById("extra-suscripcion");
       sus.hidden = !(configExtras.suscripcionesActivas && hay250 && Number((lote.stock && lote.stock["250"]) || 0) >= 2);

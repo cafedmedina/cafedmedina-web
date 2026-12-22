@@ -402,6 +402,8 @@ html body footer .footer-legal a:hover{color:#fff !important}
               ${p.fechaEnvio ? `<br><strong>Enviado el:</strong> ${escapar(fecha(p.fechaEnvio))}` : ""}
             </div>
 
+            ${p.preventa && !p.fechaEnvio ? `<p class="nota"><strong>${escapar(p.preventa)}.</strong> Tu bolsa está reservada: te la enviaremos en cuanto llegue el café y te avisaremos por email.</p>` : ""}
+
             ${s ? `
               <div class="seguimiento">
                 <strong>Seguimiento del envío</strong><br>

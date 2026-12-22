@@ -1517,6 +1517,8 @@
         etiquetaNotas: "",
         perfil: "",
         estado: "activo",
+        preventa: false,
+        llegada: "",
         codigoAcceso: generarCodigoAcceso(),
         stock: { "250": { real: 0, reservado: 0, disponible: 0 }, "500": { real: 0, reservado: 0, disponible: 0 }, "1000": { real: 0, reservado: 0, disponible: 0 } },
         precios: {}
@@ -1551,7 +1553,7 @@
         return `
           <div class="lote-card" data-codigo="${codigo}">
             <div class="lote-card-head">
-              <h2>${esNuevo ? "Lote nuevo" : lote.codigo}${lote.estado === "prueba" ? ` <small class="subtitle">· de prueba, no comercial</small>` : ""}</h2>
+              <h2>${esNuevo ? "Lote nuevo" : lote.codigo}${lote.estado === "prueba" ? ` <small class="subtitle">· de prueba, no comercial</small>` : ""}${lote.preventa && lote.estado === "activo" ? ` <small class="subtitle">· en preventa${lote.llegada ? " (" + lote.llegada + ")" : ""}</small>` : ""}</h2>
               <button class="btn-danger btn btn-small" onclick="eliminarLote('${codigo}')">Eliminar</button>
             </div>
 
@@ -1661,6 +1663,16 @@
               </div>
 
               <div class="field">
+                <label>Preventa (el café aún no ha llegado)</label>
+                <label style="display:flex; align-items:center; gap:8px; font-weight:normal;">
+                  <input data-field="preventa" type="checkbox" ${lote.preventa ? "checked" : ""} style="width:auto;">
+                  Vender como «Reserva tu bolsa». El stock es el cupo de bolsas que vas a tener.
+                </label>
+                <input data-field="llegada" type="text" maxlength="40" value="${String(lote.llegada || "").replace(/"/g, "&quot;")}" placeholder="finales de enero">
+                <small class="subtitle">Cuándo se envía. Se ve en la tienda, el pago, el email y «Mis pedidos». Solo compra normal: sin suscripción ni tarjeta regalo.</small>
+              </div>
+
+              <div class="field">
                 <label>Código de acceso (rasca de la bolsa)</label>
                 <div style="display:flex; gap:8px;">
                   <input data-field="codigoAcceso" type="text" maxlength="16" style="text-transform:uppercase; letter-spacing:2px;" value="${lote.codigoAcceso || ""}" placeholder="Pulsa Generar">
@@ -1736,6 +1748,8 @@
           etiquetaNotas: card.querySelector('[data-field="etiquetaNotas"]').value.trim(),
           perfil: card.querySelector('[data-field="perfil"]').value.trim(),
           estado: card.querySelector('[data-field="estado"]').value,
+          preventa: card.querySelector('[data-field="preventa"]').checked,
+          llegada: card.querySelector('[data-field="llegada"]').value.trim(),
           codigoAcceso: card.querySelector('[data-field="codigoAcceso"]').value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
           codigosAnteriores: (lotes[codigoOriginal] && lotes[codigoOriginal].codigosAnteriores) || [],
           precios
@@ -2067,7 +2081,7 @@
 
             <div class="pedido-items">
               ${pedido.items.map(item => `
-                ${escaparHtml(item.cantidad)} × ${escaparHtml(item.nombre)} · ${escaparHtml(item.proceso)} · Lote ${escaparHtml(item.lote)} · ${item.peso === "1000" ? "1 kg" : escaparHtml(item.peso) + " g"} · ${escaparHtml(item.molienda)} · ${escaparHtml(item.tueste)}
+                ${escaparHtml(item.cantidad)} × ${escaparHtml(item.nombre)} · ${escaparHtml(item.proceso)} · Lote ${escaparHtml(item.lote)} · ${item.peso === "1000" ? "1 kg" : escaparHtml(item.peso) + " g"} · ${escaparHtml(item.molienda)} · ${escaparHtml(item.tueste)}${item.preventa ? ` · <strong style="color:#9a6b12">PREVENTA (enviar ${escaparHtml(item.llegada || "cuando llegue")})</strong>` : ""}
               `).join("<br>")}
             </div>
 

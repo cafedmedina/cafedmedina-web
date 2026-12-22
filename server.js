@@ -146,6 +146,12 @@ const PESOS_VALIDOS = ["250", "500", "1000"];
 // prueba = lote de prueba NO comercial (muestras): nunca sale en la web pública ni se vende; solo en el panel
 const ESTADOS_VALIDOS = ["activo", "archivado", "prueba"];
 const esLoteDePrueba = lote => Boolean(lote && lote.estado === "prueba");
+// Preventa: lote activo que aún no ha llegado. Se vende (compra normal de bolsas) hasta agotar el stock
+// previsto y se envía cuando llega. No vale para suscripciones ni tarjetas regalo.
+const esPreventa = lote => Boolean(lote && lote.estado === "activo" && lote.preventa);
+const llegadaPreventa = lote => (lote && String(lote.llegada || "").trim()) || "próximamente";
+const cuandoLlega = llegada => `${/^(a |en |el |la |pr[oó]ximamente)/i.test(llegada) ? "" : "a "}${llegada}`;   // «a finales de enero»
+const textoPreventa = llegada => `Preventa · envío ${cuandoLlega(llegada)}`;
 
 // El café llega ya tostado de Colombia: el tueste es un dato fijo de cada lote, no lo elige el cliente.
 const TUESTES = {
@@ -309,6 +315,10 @@ app.put("/api/catalogo", requiereAdmin, async (req, res) => {
       lote.productores = Array.isArray(lote.productores)
         ? [...new Set(lote.productores.map(id => String(id || "").trim().toLowerCase()).filter(id => /^[a-z0-9-]{1,60}$/.test(id)))].slice(0, 10)
         : [];
+
+      // Preventa: casilla + cuándo llega (texto corto que ve el cliente, p. ej. «finales de enero»)
+      lote.preventa = Boolean(lote.preventa);
+      lote.llegada = String(lote.llegada || "").trim().replace(/\s+/g, " ").slice(0, 40);
 
       // Nombres que tuvo el lote antes de renombrarlo (los pone el servidor al renombrar; se conservan al guardar).
       lote.codigosAnteriores = Array.isArray(lote.codigosAnteriores)
@@ -2326,8 +2336,16 @@ async function enviarFacturaPorEmail(pedido, pdfBuffer) {
       const r = resumenPedidoTexto(pedido);
       return `
         <p>Hola ${escaparHtml((pedido.cliente && pedido.cliente.nombre) || "")},</p>
-        <p>Gracias por tu compra en ${EMPRESA.nombreComercial}. Hemos recibido el pago de tu pedido
-           <strong>${escaparHtml(pedido.numeroPedido || "")}</strong> y ya lo estamos preparando.</p>
+        ${(() => {
+          const pre = (pedido.items || []).find(i => i.preventa);
+          return pre
+            ? `<p>Gracias por tu compra en ${EMPRESA.nombreComercial}. Hemos recibido el pago de tu pedido
+               <strong>${escaparHtml(pedido.numeroPedido || "")}</strong> y tu bolsa queda <strong>reservada</strong>.</p>
+               <p style="padding:10px 14px;background:#f6efe0;border-left:3px solid #b8923e;"><strong>Café en preventa:</strong>
+               te lo enviaremos ${escaparHtml(cuandoLlega(pre.llegada || "próximamente"))}, en cuanto llegue y esté tostado.</p>`
+            : `<p>Gracias por tu compra en ${EMPRESA.nombreComercial}. Hemos recibido el pago de tu pedido
+               <strong>${escaparHtml(pedido.numeroPedido || "")}</strong> y ya lo estamos preparando.</p>`;
+        })()}
         <p><strong>Resumen de tu pedido:</strong></p>
         <ul style="padding-left:18px;margin:0 0 12px;">${r.lineas.map(l => `<li>${escaparHtml(l)}</li>`).join("")}</ul>
         <p><strong>Total:</strong> ${escaparHtml(r.total)} (IVA incluido)<br>
@@ -2358,7 +2376,8 @@ function escaparHtml(texto) {
 function resumenPedidoTexto(pedido) {
   const c = pedido.cliente || {};
   const lineas = (pedido.items || []).map(i =>
-    `${i.cantidad} × ${i.nombre} · ${i.proceso} · Lote ${i.lote} · ${i.peso === "1000" ? "1 kg" : i.peso + " g"}`
+    `${i.cantidad} × ${i.nombre} · ${i.proceso} · Lote ${i.lote} · ${i.peso === "1000" ? "1 kg" : i.peso + " g"}` +
+    (i.preventa ? ` · ${textoPreventa(i.llegada || "próximamente")}` : "")
   );
   const totalCafe = (pedido.items || []).reduce((s, i) => s + Number(i.precioUnitario || 0) * Number(i.cantidad || 0), 0);
   const envio = pedido.envio && !pedido.envio.gratuito ? Number(pedido.envio.total || 0) : 0;
@@ -2595,6 +2614,8 @@ function pedidoParaCliente(pedido) {
     direccion: r.direccion,
     factura: pedido.factura ? pedido.factura.numero : null,
     albaran: pedido.albaran ? pedido.albaran.numero : null,
+    // Preventa: cuándo se envía (para el aviso de «Mis pedidos»)
+    preventa: (() => { const i = (pedido.items || []).find(x => x.preventa); return i ? textoPreventa(i.llegada || "próximamente") : null; })(),
     fechaEnvio: pedido.fechaEnvio || null,
     seguimiento: pedido.seguimiento
       ? { transportista: pedido.seguimiento.transportista, numero: pedido.seguimiento.numero, url: pedido.seguimiento.url }
@@ -3345,6 +3366,9 @@ app.post("/create-checkout-session", async (req, res) => {
       if (!lote || lote.estado !== "activo") {
         throw new Error(`El lote "${item.lote}" ya no está disponible`);
       }
+      if (esSuscripcion && esPreventa(lote)) {
+        throw new Error("La suscripción no está disponible para el café en preventa.");
+      }
 
       // La molienda solo puede ser una de las permitidas (si no, en grano); el nombre del producto lo pone el servidor
       // (antes llegaba del navegador y acababa en Stripe, la factura y el panel tal cual).
@@ -3376,7 +3400,7 @@ app.post("/create-checkout-session", async (req, res) => {
             currency: "eur",
             product_data: {
               name: item.nombre,
-              description: [`Lote ${lote.codigo}`, lote.proceso, `${item.peso} g`, item.molienda, etiquetaTueste(lote) && `Tueste ${etiquetaTueste(lote)}`].filter(Boolean).join(" · ")
+              description: [esPreventa(lote) && textoPreventa(llegadaPreventa(lote)).toUpperCase(), `Lote ${lote.codigo}`, lote.proceso, `${item.peso} g`, item.molienda, etiquetaTueste(lote) && `Tueste ${etiquetaTueste(lote)}`].filter(Boolean).join(" · ")
             },
             unit_amount: Math.round(precioUnitario * 100)
           },
@@ -3493,6 +3517,12 @@ app.post("/create-checkout-session", async (req, res) => {
       }
     };
 
+    // Preventa: que quede claro en la página de pago que el café se envía cuando llegue
+    const lineaPreventa = lineItems.find(li => esPreventa(li.lote));
+    if (lineaPreventa) {
+      datosSesion.custom_text.submit.message += ` ${textoPreventa(llegadaPreventa(lineaPreventa.lote))}: te lo enviaremos en cuanto llegue el café.`;
+    }
+
     // Suscripción: solo tarjeta, y Stripe la guarda para cobrar los meses siguientes sin que el cliente vuelva a entrar
     if (esSuscripcion) {
       datosSesion.payment_method_types = ["card"];
@@ -3519,7 +3549,8 @@ app.post("/create-checkout-session", async (req, res) => {
         cantidad: li.cantidad,
         precioUnitario: li.precioUnitario,
         ...(descuento ? { precioOriginal: li.precioOriginal, descuentoPorcentaje: descuento.porcentaje } : {}),
-        ...(esSuscripcion ? { suscripcion: true } : {})
+        ...(esSuscripcion ? { suscripcion: true } : {}),
+        ...(esPreventa(li.lote) ? { preventa: true, llegada: llegadaPreventa(li.lote) } : {})
       })),
       envio,
       ...(descuento ? { descuento } : {}),
@@ -4011,7 +4042,7 @@ async function loteDisponible250(unidades, preferido) {
   const reservado = await leerReservado();
   const publicacion = await leerPublicacion();
   const candidatos = Object.values(catalogo).filter(lote => {
-    if (!lote || lote.estado !== "activo" || !Number.isFinite(Number(lote.precios && lote.precios[PESO_SUSCRIPCION]))) return false;
+    if (!lote || lote.estado !== "activo" || esPreventa(lote) || !Number.isFinite(Number(lote.precios && lote.precios[PESO_SUSCRIPCION]))) return false;
     if (!pesoPublicado(publicacion, lote.proceso, PESO_SUSCRIPCION)) return false;
     const libre = Number(vacioParaCodigo(stockReal, lote.codigo)[PESO_SUSCRIPCION] || 0) - Number(vacioParaCodigo(reservado, lote.codigo)[PESO_SUSCRIPCION] || 0);
     return libre >= unidades;
@@ -4359,7 +4390,7 @@ async function precioTarjetaRegalo(codigoLote, bolsas) {
   const catalogo = await leerCatalogo();
   const lote = catalogo[codigoLote];
   const publicacion = await leerPublicacion();
-  if (!lote || lote.estado !== "activo" || !pesoPublicado(publicacion, lote.proceso, PESO_SUSCRIPCION) || !Number.isFinite(Number(lote.precios[PESO_SUSCRIPCION]))) {
+  if (!lote || lote.estado !== "activo" || esPreventa(lote) || !pesoPublicado(publicacion, lote.proceso, PESO_SUSCRIPCION) || !Number.isFinite(Number(lote.precios[PESO_SUSCRIPCION]))) {
     throw new Error("Ese café ya no está a la venta. Recarga la tienda.");
   }
   const cafe = redondear2(Number(lote.precios[PESO_SUSCRIPCION]) * bolsas);

@@ -1428,8 +1428,9 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
   <script src="https://js.stripe.com/v3/"></script>
 
   <script>
-    // Stripe TEST
-    const stripe = Stripe("pk_test_51TUB833gq8inlL2zJkDNL2xz4yOq0WAExmweTl5sRDxmC69Jl4bLRelvp0QGurwc4d0aP7xteOxGjWfqN5iBLKZ1000ITCPSNU");
+    // Stripe REAL (modo live, cuenta D'Medina Global Trade). La de pruebas era:
+    // pk_test_51TUB833gq8inlL2zJkDNL2xz4yOq0WAExmweTl5sRDxmC69Jl4bLRelvp0QGurwc4d0aP7xteOxGjWfqN5iBLKZ1000ITCPSNU
+    const stripe = Stripe("pk_live_51TUB7f32o0zCBlh7B09IcMdm5uJ33jk3pg9M3dW6v6JiwD9emPynINZ6kcVwEFzf3azPLT0wBFbZWRNRxPKdGw7l007WBI5YsY");
 
     let carrito = JSON.parse(localStorage.getItem("carrito")) || [];
     let lotes = {};
@@ -1553,12 +1554,22 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
           item.tueste || item.tostion
         ].filter(Boolean).join(" · ");
 
+        // Preventa: se avisa de que esta bolsa se envía cuando llegue el café
+        const lotePre = lotes && lotes[item.lote];
+        let avisoPre = "";
+        if (lotePre && lotePre.preventa) {
+          const llegada = String(lotePre.llegada || "").trim();
+          const cuando = !llegada ? "en cuanto llegue" : (/^(a |en |el |la |pr[oó]ximamente)/i.test(llegada) ? llegada : "a " + llegada);
+          avisoPre = `<span class="cart-item-meta" style="color:#8a6420;font-weight:700;">Preventa · se envía ${esc(cuando)}</span>`;
+        }
+
         return `
           <div class="cart-item">
             <div class="cart-item-top">
               <div>
                 <strong>${item.nombre}</strong>
                 <span class="cart-item-meta">${detalles}</span>
+                ${avisoPre}
               </div>
               <span class="cart-item-price">
                 ${subtotal.toLocaleString("es-ES", { style: "currency", currency: "EUR" })}
