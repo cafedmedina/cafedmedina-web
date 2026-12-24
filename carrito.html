@@ -1605,7 +1605,9 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
 
       // Descuento de bienvenida (si hay un código aplicado y válido). La tarjeta regalo se descuenta al final (café + envío).
       const esRegalo = descuentoAplicado && descuentoAplicado.tipo === "regalo";
-      const importeDescuento = descuentoAplicado && !esRegalo
+      // Código de entrega en mano (familia, amigos, vecinos): no rebaja el café, solo quita el envío
+      const esEntregaMano = descuentoAplicado && descuentoAplicado.tipo === "entregaMano";
+      const importeDescuento = descuentoAplicado && !esRegalo && !esEntregaMano
         ? carrito.reduce((sum, item) => {
             const p = Number(item.precio);
             return sum + (p - Math.round(p * (1 - descuentoAplicado.porcentaje / 100) * 100) / 100) * Number(item.cantidad);
@@ -1614,20 +1616,24 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       const totalCafeConDescuento = totalCafe - importeDescuento;
       const cartDescuento = document.getElementById("cart-descuento");
       if (cartDescuento) {
-        cartDescuento.innerHTML = descuentoAplicado && !esRegalo ? `
+        cartDescuento.innerHTML = esEntregaMano ? `
+          <span>Entrega en mano o recogida</span>
+          <span class="descuento-importe">Sin envío</span>
+          <button type="button" class="codigo-quitar" onclick="quitarCodigo()">Quitar código ${descuentoAplicado.codigo}</button>
+        ` : descuentoAplicado && !esRegalo ? `
           <span>Descuento bienvenida (${descuentoAplicado.porcentaje} %)</span>
           <span class="descuento-importe">−${importeDescuento.toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</span>
           <button type="button" class="codigo-quitar" onclick="quitarCodigo()">Quitar código ${descuentoAplicado.codigo}</button>
         ` : "";
       }
 
-      const envio = calcularEnvioCarrito(totalCafeConDescuento);
+      const envio = esEntregaMano ? { gratuito: true, total: 0 } : calcularEnvioCarrito(totalCafeConDescuento);
 
       if (cartShipping) {
         if (envio.gratuito) {
           cartShipping.innerHTML = `
             <span>Envío</span>
-            <span class="shipping-free">Gratis</span>
+            <span class="shipping-free">${esEntregaMano ? "Gratis · entrega en mano" : "Gratis"}</span>
           `;
         } else {
           const faltan = (configEnvio.umbralGratis - totalCafeConDescuento).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
@@ -2034,6 +2040,9 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         if (d.tipo === "regalo") {
           descuentoAplicado = { tipo: "regalo", codigo: d.codigo, saldo: Number(d.saldo) };
           mensajeCodigo(`Tarjeta regalo aplicada: tienes ${Number(d.saldo).toLocaleString("es-ES", { style: "currency", currency: "EUR" })} de saldo (válido hasta el ${new Date(d.caduca).toLocaleDateString("es-ES")}). Lo que no gastes se queda para otra compra.`, "ok");
+        } else if (d.tipo === "entregaMano") {
+          descuentoAplicado = { tipo: "entregaMano", codigo: d.codigo };
+          mensajeCodigo("Código aplicado: sin gastos de envío. Te llevamos el café en mano o lo recoges tú; te avisaremos para quedar.", "ok");
         } else {
           descuentoAplicado = { codigo: d.codigo, porcentaje: d.porcentaje };
           mensajeCodigo(`Código aplicado: ${d.porcentaje} % de descuento en el café. Solo vale para tu primera compra.`, "ok");

@@ -1095,6 +1095,29 @@
           <span id="envio-feedback"></span>
         </div>
       </div>
+
+      <!-- Código privado de entrega en mano (familia, amigos, vecinos): sin gastos de envío -->
+      <div class="box" style="margin:20px 0 0">
+        <p class="subtitle" style="margin-top:0">
+          <strong>Entrega en mano / recogida.</strong> Dale este código solo a familia, amigos o vecinos. Al escribirlo en el carrito
+          («¿Tienes un código de descuento?») el envío sale a 0 € y el pedido aparece marcado como «Entrega en mano» para que lo lleves tú o lo recojan.
+          No se suma a otros códigos ni vale para la suscripción.
+        </p>
+        <div class="field-grid">
+          <div class="field">
+            <label>Código</label>
+            <input type="text" id="mano-codigo" maxlength="30" style="text-transform:uppercase">
+          </div>
+          <div class="field">
+            <label>Activo</label>
+            <input type="checkbox" id="mano-activo" style="width:auto;">
+          </div>
+        </div>
+        <div class="save-bar" style="margin-top:20px;padding:0;border:none;background:transparent">
+          <button class="btn" id="save-mano-btn" onclick="guardarConfigEntregaMano()">Guardar código</button>
+          <span id="mano-feedback"></span>
+        </div>
+      </div>
     </div>
 
     <!-- ===================== MOVIMIENTOS ===================== -->
@@ -2070,6 +2093,7 @@
             </div>
 
             ${pedido.avisoStock ? `<p class="error-msg">${escaparHtml(pedido.avisoStock)}</p>` : ""}
+            ${pedido.envio && pedido.envio.entregaMano ? `<p style="margin:8px 0;padding:8px 12px;border-radius:8px;background:#fff4dc;color:#7a5410;font-weight:700">🤝 ENTREGA EN MANO / RECOGIDA · sin gastos de envío (no mandar por mensajería)</p>` : ""}
 
             ${c.nombre ? `
               <div class="pedido-items">
@@ -2330,7 +2354,52 @@
 
     // ---------------------------------------------------------------- ENVÍO ----------------------------------------------------------------
 
+    async function cargarConfigEntregaMano() {
+      const feedback = document.getElementById("mano-feedback");
+      feedback.className = "";
+      feedback.textContent = "";
+      try {
+        const response = await fetch("/api/config-entrega-mano", { headers: { "x-admin-token": getToken() } });
+        if (!response.ok) throw new Error("No se pudo cargar el código de entrega en mano");
+        const c = await response.json();
+        document.getElementById("mano-codigo").value = c.codigo || "";
+        document.getElementById("mano-activo").checked = Boolean(c.activo);
+      } catch (error) {
+        feedback.className = "error-msg";
+        feedback.textContent = error.message;
+      }
+    }
+
+    async function guardarConfigEntregaMano() {
+      const feedback = document.getElementById("mano-feedback");
+      const btn = document.getElementById("save-mano-btn");
+      btn.disabled = true;
+      feedback.className = "";
+      feedback.textContent = "Guardando...";
+      try {
+        const response = await fetch("/api/config-entrega-mano", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "x-admin-token": getToken() },
+          body: JSON.stringify({
+            codigo: document.getElementById("mano-codigo").value.trim().toUpperCase(),
+            activo: document.getElementById("mano-activo").checked
+          })
+        });
+        const r = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(r.error || "Error al guardar");
+        document.getElementById("mano-codigo").value = r.config.codigo;
+        feedback.className = "success-msg";
+        feedback.textContent = r.config.activo ? `Guardado. El código ${r.config.codigo} ya quita el envío.` : "Guardado. El código está desactivado.";
+      } catch (error) {
+        feedback.className = "error-msg";
+        feedback.textContent = error.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     async function cargarConfigEnvio() {
+      cargarConfigEntregaMano();
       const feedback = document.getElementById("envio-feedback");
       feedback.className = "";
       feedback.textContent = "";

@@ -731,6 +731,53 @@ function calcularEnvio(totalCafeConIva, config, zona) {
   return { gratuito: false, base, iva, total, tipo: IVA_ENVIO_TIPO, zona };
 }
 
+// Código privado de ENTREGA EN MANO (familia, amigos, vecinos): quien lo escribe en el carrito no paga
+// envío porque el café se le lleva en mano o lo recoge en persona. Se guarda aparte («config_entrega_mano»)
+// para que no salga en /api/config-envio, que es público. Solo se edita desde el panel (pestaña Envío).
+const CONFIG_ENTREGA_MANO_DEFECTO = { codigo: "FAMILIA", activo: true };
+
+function normalizarCodigoEntregaMano(valor) {
+  return String(valor || "").trim().toUpperCase();
+}
+
+async function leerConfigEntregaMano() {
+  return { ...CONFIG_ENTREGA_MANO_DEFECTO, ...(await redisGet("config_entrega_mano", CONFIG_ENTREGA_MANO_DEFECTO)) };
+}
+
+async function esCodigoEntregaMano(codigo) {
+  const c = await leerConfigEntregaMano();
+  const escrito = normalizarCodigoEntregaMano(codigo);
+  return Boolean(c.activo && c.codigo && escrito && escrito === normalizarCodigoEntregaMano(c.codigo));
+}
+
+app.get("/api/config-entrega-mano", requiereAdmin, async (req, res) => {
+  try {
+    res.json(await leerConfigEntregaMano());
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo leer el código de entrega en mano" });
+  }
+});
+
+app.put("/api/config-entrega-mano", requiereAdmin, async (req, res) => {
+  try {
+    const codigo = normalizarCodigoEntregaMano(req.body && req.body.codigo);
+    const activo = Boolean(req.body && req.body.activo);
+    if (!/^[A-Z0-9-]{4,30}$/.test(codigo)) {
+      return res.status(400).json({ error: "El código tiene que tener entre 4 y 30 letras, números o guiones (sin espacios)" });
+    }
+    if (/^(REGALO|BIENVENIDA)-/.test(codigo)) {
+      return res.status(400).json({ error: "El código no puede empezar por REGALO- ni BIENVENIDA-" });
+    }
+    const config = { codigo, activo };
+    await redisSet("config_entrega_mano", config);
+    res.json({ success: true, config });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo guardar el código de entrega en mano" });
+  }
+});
+
 //-------------------------------------------------------------------------------------------------CIERRA - ENVÍO--------------------------------------------------------------------------------------------//
 
 //-------------------------------------------------------------------------------------------------ABRE - STOCK Y PEDIDOS (UPSTASH REDIS, INSTANTÁNEO Y PERMANENTE)--------------------------------------------------------------------------------------------//
@@ -3449,6 +3496,8 @@ app.post("/create-checkout-session", async (req, res) => {
     // Código de bienvenida de la newsletter: se vuelve a comprobar aquí (primera compra, sin usar, sin caducar).
     // El descuento se aplica al precio de cada bolsa, así la factura, VERI*FACTU y Stripe cuadran solos.
     let descuento = null;
+    // Código de entrega en mano (familia, amigos, vecinos): sin gastos de envío. No se suma a otros códigos.
+    const entregaMano = !esSuscripcion && Boolean(req.body.codigoDescuento) && await esCodigoEntregaMano(req.body.codigoDescuento);
     if (esSuscripcion) {
       const pct = Number((await leerConfigExtras()).descuentoSuscripcion);
       for (const li of lineItems) {
@@ -3461,7 +3510,7 @@ app.post("/create-checkout-session", async (req, res) => {
         li.lineItem.price_data.product_data.description += ` · Descuento suscripción ${pct} %`;
       }
       descuento = { tipo: "suscripcion", porcentaje: pct, importe: redondear2(lineItems.reduce((s, li) => s + (li.precioOriginal - li.precioUnitario) * li.cantidad, 0)) };
-    } else if (req.body.codigoDescuento && !/^REGALO-/i.test(String(req.body.codigoDescuento).trim())) {
+    } else if (!entregaMano && req.body.codigoDescuento && !/^REGALO-/i.test(String(req.body.codigoDescuento).trim())) {
       try {
         const valido = await validarCodigoBienvenida(req.body.codigoDescuento, cliente);
         let importe = 0;
@@ -3484,7 +3533,10 @@ app.post("/create-checkout-session", async (req, res) => {
     // calculó el navegador, se recalcula aquí con los precios reales del catálogo.
     const totalCafe = lineItems.reduce((suma, li) => suma + li.precioUnitario * li.cantidad, 0);
     const configEnvio = await leerConfigEnvio();
-    const envio = calcularEnvio(totalCafe, configEnvio, zonaEnvio(cliente.codigoPostal));
+    let envio = calcularEnvio(totalCafe, configEnvio, zonaEnvio(cliente.codigoPostal));
+    if (entregaMano) {
+      envio = { gratuito: true, base: 0, iva: 0, total: 0, tipo: IVA_ENVIO_TIPO, zona: envio.zona, entregaMano: true };
+    }
 
     const stripeLineItems = lineItems.map(li => li.lineItem);
 
@@ -3545,6 +3597,9 @@ app.post("/create-checkout-session", async (req, res) => {
     const lineaPreventa = lineItems.find(li => esPreventa(li.lote));
     if (lineaPreventa) {
       datosSesion.custom_text.submit.message += ` ${textoPreventa(llegadaPreventa(lineaPreventa.lote))}: te lo enviaremos en cuanto llegue el café.`;
+    }
+    if (entregaMano) {
+      datosSesion.custom_text.submit.message += " Entrega en mano o recogida en persona: sin gastos de envío.";
     }
 
     // Suscripción: solo tarjeta, y Stripe la guarda para cobrar los meses siguientes sin que el cliente vuelva a entrar
@@ -3933,6 +3988,9 @@ app.post("/api/descuento/comprobar", async (req, res) => {
     if (/^REGALO-/i.test(String(b.codigo || "").trim())) {
       const { t, libre } = await validarTarjetaRegalo(b.codigo);
       return res.json({ valido: true, tipo: "regalo", codigo: t.codigo, saldo: libre, caduca: t.caduca });
+    }
+    if (await esCodigoEntregaMano(b.codigo)) {
+      return res.json({ valido: true, tipo: "entregaMano", codigo: normalizarCodigoEntregaMano(b.codigo) });
     }
     const resultado = await validarCodigoBienvenida(b.codigo, { email: textoCorto(b.email, 120), dni: textoCorto(b.dni, 20) });
     res.json({ valido: true, codigo: resultado.codigo, porcentaje: resultado.porcentaje });
