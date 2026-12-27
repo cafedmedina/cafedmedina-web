@@ -3340,7 +3340,9 @@
         devolucion: "Devolución",
         merma: "Merma",
         correccion: "Corrección",
-        renombrar_lote: "Lote renombrado"
+        renombrar_lote: "Lote renombrado",
+        venta_erp: "Venta (factura ERP)",
+        devolucion_erp: "Devolución (rectificativa ERP)"
       };
 
       const filas = movimientos.map(m => {
@@ -3353,7 +3355,7 @@
             <div>${fecha}</div>
             <div>${m.codigo}</div>
             <div>${m.peso ? etiquetaPesoAdmin(m.peso) : "—"}</div>
-            <div>${ETIQUETAS_TIPO[m.tipo] || m.tipo}</div>
+            <div${m.observaciones ? ` title="${String(m.observaciones).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])}"` : ""}>${ETIQUETAS_TIPO[m.tipo] || m.tipo}${m.observaciones ? ` · ${String(m.observaciones).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])}` : ""}</div>
             <div>${m.campo || "real"}</div>
             <div>${m.anterior}</div>
             <div>${m.nuevo}</div>
@@ -3479,7 +3481,9 @@
       cancelacion: "Cancelación",
       devolucion: "Devolución",
       merma: "Merma",
-      correccion: "Corrección"
+      correccion: "Corrección",
+      venta_erp: "Venta (factura ERP)",
+      devolucion_erp: "Devolución (rectificativa ERP)"
     };
 
     async function exportarMovimientos() {

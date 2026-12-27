@@ -734,7 +734,7 @@ function calcularEnvio(totalCafeConIva, config, zona) {
 // Código privado de ENTREGA EN MANO (familia, amigos, vecinos): quien lo escribe en el carrito no paga
 // envío porque el café se le lleva en mano o lo recoge en persona. Se guarda aparte («config_entrega_mano»)
 // para que no salga en /api/config-envio, que es público. Solo se edita desde el panel (pestaña Envío).
-const CONFIG_ENTREGA_MANO_DEFECTO = { codigo: "FAMILIA", activo: true };
+const CONFIG_ENTREGA_MANO_DEFECTO = { codigo: "ESTRELLA-2026", activo: true };
 
 function normalizarCodigoEntregaMano(valor) {
   return String(valor || "").trim().toUpperCase();
@@ -1186,6 +1186,84 @@ app.put("/api/stock", requiereAdmin, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo actualizar el stock" });
+  }
+});
+
+// Venta facturada desde el ERP (en efectivo, a una empresa, en mano...): resta las bolsas del stock real de la web,
+// porque salen ya. Una rectificativa (cantidades en negativo) las devuelve al stock. "clave" identifica la factura
+// del ERP: la misma factura nunca descuenta dos veces aunque el ERP repita la petición.
+// Con comprobar=true solo mira si hay stock disponible (antes de emitir la factura) y no cambia nada.
+class ErrorStockErp extends Error {}
+
+app.post("/api/stock/factura-erp", requiereAdmin, async (req, res) => {
+  try {
+    const { clave, factura, items, comprobar } = req.body || {};
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(String(clave || ""))) {
+      return res.status(400).json({ error: "Falta la clave de la factura del ERP" });
+    }
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+      return res.status(400).json({ error: "La factura no trae bolsas de café de la web" });
+    }
+
+    const catalogo = await leerCatalogo();
+    const cantidades = {};   // "lote|peso" -> unidades (negativas = devolución)
+    for (const item of items) {
+      const lote = String((item && item.lote) || "");
+      const peso = String((item && item.peso) || "");
+      const cantidad = Number(item && item.cantidad);
+      if (!catalogo[lote]) return res.status(400).json({ error: `El lote ${lote} no existe en la web` });
+      if (!PESOS_VALIDOS.includes(peso)) return res.status(400).json({ error: `Formato ${peso} g no válido en el lote ${lote}` });
+      if (!Number.isInteger(cantidad) || cantidad === 0) {
+        return res.status(400).json({ error: `La cantidad de ${lote} (${peso} g) debe ser un número entero de bolsas` });
+      }
+      cantidades[`${lote}|${peso}`] = (cantidades[`${lote}|${peso}`] || 0) + cantidad;
+    }
+    const textoFactura = String(factura || "").slice(0, 40);
+
+    const resultado = await conBloqueo("bloqueo:stock-erp", async () => {
+      const hechas = await redisGet("stock_facturas_erp", {});
+      if (hechas[clave]) return { yaHecho: true };
+
+      const stockReal = await leerStockReal();
+      const reservado = await leerReservado();
+      for (const [lotePeso, cantidad] of Object.entries(cantidades)) {
+        if (cantidad <= 0) continue;
+        const [lote, peso] = lotePeso.split("|");
+        const real = Number(vacioParaCodigo(stockReal, lote)[peso] || 0);
+        const disponible = Math.max(0, real - Number(vacioParaCodigo(reservado, lote)[peso] || 0));
+        if (cantidad > disponible) {
+          throw new ErrorStockErp(`No hay stock suficiente de ${lote} (${peso === "1000" ? "1 kg" : peso + " g"}): ` +
+            `quedan ${disponible} bolsas disponibles y la factura lleva ${cantidad}`);
+        }
+      }
+      if (comprobar) return { comprobado: true };
+
+      const movimientos = await leerMovimientos();
+      const ahora = new Date().toISOString();
+      for (const [lotePeso, cantidad] of Object.entries(cantidades)) {
+        const [lote, peso] = lotePeso.split("|");
+        stockReal[lote] = vacioParaCodigo(stockReal, lote);
+        const anterior = Number(stockReal[lote][peso] || 0);
+        const nuevo = Math.max(0, anterior - cantidad);
+        stockReal[lote][peso] = nuevo;
+        movimientos.push({
+          fecha: ahora, codigo: lote, peso, tipo: cantidad > 0 ? "venta_erp" : "devolucion_erp", campo: "real",
+          anterior, nuevo, diferencia: nuevo - anterior, observaciones: `Factura ${textoFactura} (ERP)`
+        });
+      }
+      hechas[clave] = { factura: textoFactura, fecha: ahora };
+      await redisSet("stock_real", stockReal);
+      await redisSet("movimientos", movimientos);
+      await redisSet("stock_facturas_erp", hechas);
+      return { descontado: true };
+    });
+
+    res.json({ success: true, ...resultado });
+
+  } catch (error) {
+    if (error instanceof ErrorStockErp) return res.status(400).json({ error: error.message });
+    console.error("No se pudo descontar el stock de la factura del ERP:", error);
+    res.status(500).json({ error: "No se pudo descontar el stock" });
   }
 });
 
