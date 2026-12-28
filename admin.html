@@ -745,7 +745,82 @@
     [hidden] {
       display: none !important;
     }
-  </style>
+
+    /* ================= TEMA CREMA (28/12/2026) =================
+       Panel crema, más ancho (apaisado) y pestañas en marrón AURINEGRA. Va al final para mandar sobre lo de arriba. */
+    .panel, .box, .dialogo-envio {
+      --white: #2f1f17;                 /* texto principal: marrón muy oscuro */
+      --muted: rgba(58,36,24,.70);
+      --gold-light: #8a6424;            /* dorado oscuro, legible sobre crema */
+      --gold: #a9803a;
+      --black-soft: #f4ead9;
+      --red: #b3261e;
+      --green: #1f7a3a;
+      --marron: #3a2418;                /* marrón AURINEGRA de la web */
+      --crema: #fbf6ec;
+      --borde: rgba(58,36,24,.16);
+    }
+    .panel {
+      max-width: 1680px;                /* aprovecha la pantalla a lo ancho */
+      background: var(--crema);
+      color: var(--white);
+      border: 1px solid rgba(58,36,24,.14);
+      box-shadow: 0 16px 40px rgba(58,36,24,.14);
+    }
+    .box { background: var(--crema); color: var(--white); border: 1px solid rgba(58,36,24,.14); box-shadow: 0 16px 40px rgba(58,36,24,.14); }
+    .dialogo-envio { background: var(--crema); }
+    .panel h1, .box h1, .panel h2.section-title, .lote-card-head h2, .dialogo-envio h2 { color: var(--marron); }
+
+    .panel input, .panel select, .panel textarea, .box input, .dialogo-envio input, .dialogo-envio select, .dialogo-envio textarea {
+      background: #fff;
+      color: #2f1f17;
+      border: 1px solid rgba(58,36,24,.28);
+    }
+    .panel input::placeholder, .panel textarea::placeholder, .box input::placeholder { color: rgba(58,36,24,.45); }
+    .panel input:focus, .panel select:focus, .panel textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(169,128,58,.18); }
+    .panel input[readonly] { background: #f3ece0; }
+
+    .panel .btn, .box .btn, .dialogo-envio .btn { background: linear-gradient(135deg, #e2c47d, #c8a96a); color: var(--marron); }
+    .panel .btn:hover, .box .btn:hover, .dialogo-envio .btn:hover { background: #e2c47d; }
+    .panel .btn-secondary, .dialogo-envio .btn-secondary { background: #fff; color: var(--marron); border: 1px solid rgba(58,36,24,.35); }
+    .panel .btn-secondary:hover, .dialogo-envio .btn-secondary:hover { background: #f4ead9; }
+    .panel .btn-danger { background: #fff; color: var(--red); border: 1px solid rgba(179,38,30,.45); }
+
+    /* Pestañas: marrón AURINEGRA, la elegida en dorado */
+    .tabs { gap: 4px; border-bottom: 3px solid var(--marron); }
+    .tab-btn {
+      background: var(--marron);
+      color: #f3e6cf;
+      border: none;
+      border-radius: 10px 10px 0 0;
+      padding: 10px 16px;
+    }
+    .tab-btn:hover { background: #553626; }
+    .tab-btn.active { background: #c8a96a; color: var(--marron); border-bottom-color: transparent; }
+
+    /* Recuadros y filas: blanco roto con borde suave */
+    .export-box, .lote-card, .stock-row, .pedido-card, .cliente-fila, .cliente-detalle, .interesado-row, .movimiento-row {
+      background: #fffdf8;
+      border-color: var(--borde);
+    }
+    .export-box { max-width: none; }
+    .cliente-fila:hover { background: #f6eddd; }
+    .cliente-fila.cabecera, .interesado-row.head, .movimiento-row.head { background: transparent; }
+    .save-bar { background: rgba(251,246,236,.97); border: 1px solid var(--borde); box-shadow: 0 -6px 18px rgba(58,36,24,.08); }
+    .git-hint { background: #f4ead9; border-color: var(--borde); }
+    .tienda-tabla td { border-bottom-color: rgba(58,36,24,.10); }
+    .tienda-tabla th { border-bottom-color: rgba(58,36,24,.20); }
+    .prod-foto img { background: #f4ead9; }
+    .pedido-estado.pendiente { color: #8a5a00; background: #fff1d6; border-color: #e8c27a; }
+    .pedido-estado.enviado { color: #1f7a3a; background: #e3f4e7; border-color: #9ed3ac; }
+    .pedido-estado.sin-stock { color: #b3261e; background: #fde7e5; border-color: #f0a9a3; }
+    .pedido-estado.cancelado { background: #f1ece4; border-color: rgba(58,36,24,.2); }
+    .pedido-seguimiento { background: #e9f5ec; border-color: #b6dcc0; }
+
+    /* Casillas a la misma altura: el título arriba y la casilla abajo, aunque el título ocupe varias líneas */
+    .field-grid > .field { display: flex; flex-direction: column; justify-content: flex-end; }
+    .field-grid > .field.full { justify-content: flex-start; }
+</style>
 </head>
 
 <body>
