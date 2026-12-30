@@ -160,7 +160,9 @@ function calcularEnvioPedido(datos, cfg = CONFIG) {
   }
 
   const suplementoCent = aCent(territorio.suplementoAduana || 0);
-  const gratuito = Number(datos.umbralGratis) >= 0 && Number(datos.importeCafe) >= Number(datos.umbralGratis);
+  // Envío gratis solo en las zonas de cfg.envioGratisZonas (Comunidad de Madrid: reparto propio)
+  const gratisAqui = Array.isArray(cfg.envioGratisZonas) && cfg.envioGratisZonas.includes(destino.zona) && !datos.zonaFija;
+  const gratuito = gratisAqui && Number(datos.umbralGratis) >= 0 && Number(datos.importeCafe) >= Number(datos.umbralGratis);
   const totalCent = (gratuito ? 0 : precioCent) + suplementoCent;
 
   const grupos = (datos.gruposIva || []).map(g => ({ tipo: Number(g.tipo), valorCent: aCent(g.valor) }));
@@ -172,6 +174,8 @@ function calcularEnvioPedido(datos, cfg = CONFIG) {
   return {
     ok: true,
     gratuito,
+    gratisAqui,                         // en este destino puede haber envío gratis
+    repartoPropio: gratuito,            // envío gratis en Madrid: lo reparte la empresa, no Correos
     base: sumar("base"),
     iva: sumar("iva"),
     total: aEur(totalCent),
@@ -196,7 +200,7 @@ function calcularEnvioPedido(datos, cfg = CONFIG) {
 function envioParaCliente(envio) {
   if (!envio || !envio.ok) return { ok: false, error: envio ? envio.error : "No se pudo calcular el envío." };
   return {
-    ok: true, gratuito: envio.gratuito, total: envio.total, precioSinGratis: envio.precioSinGratis,
+    ok: true, gratuito: envio.gratuito, gratisAqui: envio.gratisAqui, total: envio.total, precioSinGratis: envio.precioSinGratis,
     etiqueta: envio.etiqueta, plazo: envio.plazo, ventaActiva: envio.ventaActiva, aviso: envio.aviso
   };
 }

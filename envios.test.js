@@ -103,9 +103,21 @@ r = pedido("08001", 5); assert.strictEqual(r.costeCorreosSinIva, 9.21); // 4,72 
 r = pedido("28001", 2); assert.strictEqual(r.zonaCorreos, "1"); assert.strictEqual(r.costeCorreosSinIva, 3.94);
 
 // 8. Envío gratis: no se cobra, pero se guarda lo que cuesta a la empresa
-r = pedido("08001", 5, { importeCafe: 60, umbralGratis: 60 });
-assert.strictEqual(r.gratuito, true); assert.strictEqual(r.total, 0); assert.strictEqual(r.costeCorreosSinIva, 9.21);
+// Solo en la Comunidad de Madrid (zona 1, reparto propio)
+r = pedido("28001", 5, { importeCafe: 60, umbralGratis: 60 });
+assert.strictEqual(r.gratuito, true); assert.strictEqual(r.repartoPropio, true); assert.strictEqual(r.total, 0);
+assert.strictEqual(r.costeCorreosSinIva, 8.10); // 4,16 + 3,94 (referencia, si se mandara por Correos)
 assert.deepStrictEqual(r.desglose, []);
+r = pedido("28001", 2, { importeCafe: 33, umbralGratis: 60 });
+assert.strictEqual(r.gratuito, false); assert.strictEqual(r.total, 4.80); assert.strictEqual(r.gratisAqui, true);
+// Fuera de Madrid se cobra siempre, aunque pase de 60 €
+for (const cp of ["45001", "08001", "07001"]) {
+  r = pedido(cp, 5, { importeCafe: 82.5, umbralGratis: 60 });
+  assert.strictEqual(r.gratuito, false); assert.strictEqual(r.gratisAqui, false); assert.ok(r.total > 0);
+}
+r = pedido("08001", 5, { importeCafe: 82.5, umbralGratis: 60 }); assert.strictEqual(r.total, 11.30);
+r = e.calcularEnvioPedido({ pais: "PT", codigoPostal: "1000-001", unidades: [{ peso: "250", cantidad: 4 }], importeCafe: 66, umbralGratis: 60, gruposIva: [{ tipo: 0.10, valor: 66 }] });
+assert.strictEqual(r.gratuito, false); assert.strictEqual(r.total, 9.20);
 
 // 9. Destinos cerrados a la venta: se calcula, pero no se deja pagar
 for (const cp of ["35001", "38700", "51001", "52001"]) {
@@ -116,7 +128,7 @@ assert.strictEqual(pedido("07001", 1).ventaActiva, true);
 
 // 10. Lo que ve el cliente no lleva costes, zona de Correos ni cajas
 const cli = e.envioParaCliente(pedido("08001", 5));
-assert.deepStrictEqual(Object.keys(cli).sort(), ["aviso", "etiqueta", "gratuito", "ok", "plazo", "precioSinGratis", "total", "ventaActiva"]);
+assert.deepStrictEqual(Object.keys(cli).sort(), ["aviso", "etiqueta", "gratisAqui", "gratuito", "ok", "plazo", "precioSinGratis", "total", "ventaActiva"]);
 assert.strictEqual(cli.plazo, "48-72 h");
 
 // 11. Formatos y cantidades

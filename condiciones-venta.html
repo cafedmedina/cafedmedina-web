@@ -467,7 +467,8 @@ html body footer .footer-legal a:hover{color:#fff !important}
       </p>
 
       <p id="cv-gastos">
-        Los gastos de envío se calculan en el carrito según tu código postal y el número de bolsas, y el envío es gratis a partir de un importe mínimo de compra.
+        Los gastos de envío se calculan en el carrito según tu código postal y el número de bolsas. En la Comunidad de Madrid
+        el envío es gratis a partir de un importe mínimo de compra; en el resto de destinos el envío se cobra siempre.
       </p>
 
       <p>
@@ -557,7 +558,8 @@ html body footer .footer-legal a:hover{color:#fff !important}
         const eur = v => Number(v).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
         if (!(Number(c.umbralGratis) >= 0) || !c.desde) return;
         document.getElementById("cv-gastos").innerHTML =
-          `<strong>Envío gratis</strong> en pedidos desde <strong>${eur(c.umbralGratis)}</strong>. Por debajo de ese importe, el envío se calcula ` +
+          `<strong>Envío gratis en ${c.gratisEn || "la Comunidad de Madrid"}</strong> en pedidos desde <strong>${eur(c.umbralGratis)}</strong> ` +
+          `(en ese caso podemos entregarlo nosotros mismos). En el resto de pedidos el envío se calcula ` +
           `según el código postal y el número de bolsas: desde <strong>${eur(c.desde.peninsula)}</strong> a la Península y ` +
           `desde <strong>${eur(c.desde.baleares)}</strong> a Baleares (IVA incluido). También enviamos a Portugal peninsular. ` +
           `Plazo de entrega: ${c.plazo || "48-72 h"}. Lo verás calculado en el carrito antes de pagar.`;

@@ -1144,7 +1144,8 @@
       <p class="subtitle">
         El envío se calcula solo por cajas y zona de Correos (Paq Estándar a domicilio, 48-72 h).
         Las cajas, zonas y tarifas se cambian en el archivo <strong>config-envios.js</strong> de la web.
-        Aquí solo se elige a partir de qué importe de café el envío es gratis.
+        Aquí solo se elige a partir de qué importe de café el envío es gratis. El envío gratis solo vale en la
+        Comunidad de Madrid (códigos postales 28), porque esos pedidos los repartes tú; en el resto se cobra siempre.
       </p>
 
       <div class="box" style="margin:0">
@@ -2165,7 +2166,7 @@
 
             ${pedido.avisoStock ? `<p class="error-msg">${escaparHtml(pedido.avisoStock)}</p>` : ""}
             ${pedido.envio && pedido.envio.entregaMano ? `<p style="margin:8px 0;padding:8px 12px;border-radius:8px;background:#fff4dc;color:#7a5410;font-weight:700">🤝 ENTREGA EN MANO / RECOGIDA · sin gastos de envío (no mandar por mensajería)</p>` : ""}
-            ${pedido.envio && Array.isArray(pedido.envio.cajas) && pedido.envio.cajas.length && !pedido.envio.entregaMano ? `<p style="margin:8px 0;font-size:13px">📦 Envío Correos · Zona ${pedido.envio.zonaCorreos} · ${pedido.envio.cajas.map(c => `${c.nombre} (${c.bolsas} ${c.bolsas === 1 ? "bolsa" : "bolsas"})`).join(" + ")} · coste Correos ${Number(pedido.envio.costeCorreosSinIva).toLocaleString("es-ES", { minimumFractionDigits: 2 })} € sin IVA · cobrado ${pedido.envio.gratuito ? "gratis" : Number(pedido.envio.total).toLocaleString("es-ES", { minimumFractionDigits: 2 }) + " €"}</p>` : ""}
+            ${pedido.envio && Array.isArray(pedido.envio.cajas) && pedido.envio.cajas.length && !pedido.envio.entregaMano ? `<p style="margin:8px 0;font-size:13px">${pedido.envio.repartoPropio ? "🚗 <strong>Envío gratis en Madrid: lo repartes tú</strong> (si lo mandas por Correos:" : "📦 Envío Correos ·"} Zona ${pedido.envio.zonaCorreos} · ${pedido.envio.cajas.map(c => `${c.nombre} (${c.bolsas} ${c.bolsas === 1 ? "bolsa" : "bolsas"})`).join(" + ")} · coste Correos ${Number(pedido.envio.costeCorreosSinIva).toLocaleString("es-ES", { minimumFractionDigits: 2 })} € sin IVA · cobrado ${pedido.envio.gratuito ? "gratis" : Number(pedido.envio.total).toLocaleString("es-ES", { minimumFractionDigits: 2 }) + " €"}${pedido.envio.repartoPropio ? ")" : ""}</p>` : ""}
 
             ${c.nombre ? `
               <div class="pedido-items">

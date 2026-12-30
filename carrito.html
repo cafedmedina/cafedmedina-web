@@ -1540,7 +1540,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       const r = envioServidor.resultado || {};
       if (!r.ok) return { estado: "error", total: 0, error: r.error };
       if (!r.ventaActiva) return { estado: "error", total: 0, error: r.aviso };
-      return { estado: "ok", total: r.gratuito ? 0 : Number(r.total), gratuito: r.gratuito, plazo: r.plazo, etiqueta: r.etiqueta };
+      return { estado: "ok", total: r.gratuito ? 0 : Number(r.total), gratuito: r.gratuito, gratisAqui: r.gratisAqui, plazo: r.plazo, etiqueta: r.etiqueta };
     }
 
     function actualizarContador() {
@@ -1702,7 +1702,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
           cartShipping.innerHTML = `
             <span>Gastos de envío</span>
             <span class="shipping-amount">—</span>
-            <span class="shipping-hint">Escribe tu código postal para calcularlos.</span>
+            <span class="shipping-hint">Escribe tu código postal para calcularlos.${configEnvio.gratisEn && configEnvio.umbralGratis > 0 ? ` Gratis en ${esc(configEnvio.gratisEn)} desde ${eurTxt(configEnvio.umbralGratis)}.` : ""}</span>
           `;
         } else if (envio.estado === "calculando") {
           cartShipping.innerHTML = `
@@ -1722,7 +1722,8 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
             ${!esEntregaMano && envio.plazo ? `<span class="shipping-plazo">Entrega en ${esc(envio.plazo)}</span>` : ""}
           `;
         } else {
-          const faltan = configEnvio.umbralGratis - totalCafeConDescuento;
+          // El aviso «añade X € y el envío sale gratis» solo donde hay envío gratis (Comunidad de Madrid)
+          const faltan = envio.gratisAqui ? configEnvio.umbralGratis - totalCafeConDescuento : 0;
           cartShipping.innerHTML = `
             <span>Gastos de envío</span>
             <span class="shipping-amount">${eurTxt(envio.total)}</span>

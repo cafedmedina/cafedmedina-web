@@ -703,7 +703,10 @@ function lineasIvaEnvio(envio) {
 // No incluye costes de Correos ni la tabla de zonas.
 app.get("/api/config-envio", async (req, res) => {
   try {
-    res.json({ ...(await leerConfigEnvio()), ivaTipo: IVA_ENVIO_TIPO, plazo: envios.CONFIG.plazo, desde: envios.preciosDesde() });
+    res.json({
+      ...(await leerConfigEnvio()), ivaTipo: IVA_ENVIO_TIPO, plazo: envios.CONFIG.plazo, desde: envios.preciosDesde(),
+      gratisEn: envios.CONFIG.envioGratisNombre || ""   // dónde vale el envío gratis («la Comunidad de Madrid»)
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo leer la configuración de envío" });

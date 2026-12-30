@@ -464,7 +464,7 @@ html body footer .footer-legal a:hover{color:#fff !important}
 
       <details id="faq-coste">
         <summary>¿Cuánto cuesta el envío?</summary>
-        <p id="faq-gastos">El envío es gratis a partir de un importe mínimo de compra. Por debajo, el coste aparece calculado en el carrito antes de pagar.</p>
+        <p id="faq-gastos">En la Comunidad de Madrid el envío es gratis a partir de un importe mínimo de compra. En el resto de casos, el coste aparece calculado en el carrito antes de pagar.</p>
       </details>
 
       <details id="faq-plazo">
@@ -548,7 +548,8 @@ html body footer .footer-legal a:hover{color:#fff !important}
         const eur = v => Number(v).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
         if (!(Number(c.umbralGratis) >= 0) || !c.desde) return;
         document.getElementById("faq-gastos").innerHTML =
-          `<strong>Gratis</strong> en pedidos desde <strong>${eur(c.umbralGratis)}</strong>. Por debajo, según tu código postal y el número de bolsas: ` +
+          `<strong>Gratis en ${c.gratisEn || "la Comunidad de Madrid"}</strong> en pedidos desde <strong>${eur(c.umbralGratis)}</strong>. ` +
+          `En el resto de pedidos, según tu código postal y el número de bolsas: ` +
           `desde <strong>${eur(c.desde.peninsula)}</strong> a la Península y desde <strong>${eur(c.desde.baleares)}</strong> a Baleares (IVA incluido). ` +
           `Entrega en ${c.plazo || "48-72 h"}.`;
       } catch (e) { /* sin conexión: se queda el texto general */ }

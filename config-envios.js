@@ -26,6 +26,13 @@ module.exports = {
   // Tarjeta regalo: se paga antes de saber a dónde irá, así que su envío se calcula con esta zona.
   zonaTarjetaRegalo: "3",
 
+  // ---------------------------------------------------------------- ENVÍO GRATIS
+  // El envío gratis (a partir del importe que pones en el panel, pestaña Envío) SOLO vale en estas zonas
+  // de Correos. Zona "1" = Comunidad de Madrid (códigos postales 28): esos pedidos los reparte la empresa.
+  // En el resto de destinos el envío se cobra siempre.
+  envioGratisZonas: ["1"],
+  envioGratisNombre: "la Comunidad de Madrid",
+
   // ---------------------------------------------------------------- PRECIO AL CLIENTE
   factorPrecioCliente: 1.21,     // coste × 1,21
   redondeoPrecioCliente: 0.10,   // hacia arriba, a múltiplos de 0,10 €

@@ -471,7 +471,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
 </style>
 <script>
   (async function(){try{const r=await fetch("/api/config-envio");if(!r.ok)return;const c=await r.json();const u=Number(c.umbralGratis);if(!(u>0))return;
-  const b=document.getElementById("barra-envio");b.innerHTML="<strong>Envío gratis</strong> a Península y Baleares en pedidos desde "+u.toLocaleString("es-ES",{maximumFractionDigits:2})+" €";b.hidden=false;}catch(e){}})();
+  const b=document.getElementById("barra-envio");b.innerHTML="<strong>Envío gratis</strong> en "+(c.gratisEn||"la Comunidad de Madrid")+" en pedidos desde "+u.toLocaleString("es-ES",{maximumFractionDigits:2})+" €";b.hidden=false;}catch(e){}})();
 </script>
 
 
