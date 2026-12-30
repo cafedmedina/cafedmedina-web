@@ -324,9 +324,28 @@
     .form-field.c3 { grid-column: span 6; }
     .form-field.c6 { grid-column: 1 / -1; }
     /* código postal más estrecho para que la localidad quepa entera */
-    .form-field.c-cp   { grid-column: span 3; }
-    .form-field.c-loc  { grid-column: span 5; }
+    .form-field.c-cp   { grid-column: span 4; }
+    .form-field.c-loc  { grid-column: span 4; }
     .form-field.c-prov { grid-column: span 4; }
+
+    /* País (España / Portugal) pegado al código postal */
+    .cp-fila { display: flex; gap: 6px; }
+    .cp-fila select {
+      flex: 0 0 64px;
+      height: 26px;
+      padding: 0 4px;
+      background: #0f0d0c;
+      color: var(--white);
+      border: 1px solid rgba(200,169,106,.4);
+      border-radius: 7px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .cp-fila select:focus { border-color: var(--gold); outline: none; }
+    .cp-fila input { flex: 1 1 auto; min-width: 0; }
+    @media (max-width: 760px) { .cp-fila select { height: 32px; font-size: 16px; } }
+    .shipping-plazo { display: block; width: 100%; color: var(--muted); font-size: 12px; }
+    .shipping-aviso { display: block; width: 100%; color: #e0a64a; font-size: 12.5px; }
 
     .form-field label {
       display: block;
@@ -1357,8 +1376,14 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         </div>
 
         <div class="form-field c2 c-cp">
-          <label for="cliente-cp" class="obligatorio" style="white-space:nowrap">Cód. postal</label>
-          <input id="cliente-cp" type="text" autocomplete="postal-code" placeholder="28001" maxlength="5" inputmode="numeric" oninput="onCodigoPostalInput(this)">
+          <label for="cliente-cp" class="obligatorio" style="white-space:nowrap">País y cód. postal</label>
+          <div class="cp-fila">
+            <select id="cliente-pais" aria-label="País" autocomplete="country" onchange="onPaisChange()">
+              <option value="ES">ES</option>
+              <option value="PT">PT</option>
+            </select>
+            <input id="cliente-cp" type="text" autocomplete="postal-code" placeholder="28001" maxlength="5" inputmode="numeric" oninput="onCodigoPostalInput(this)">
+          </div>
           <div class="form-error" id="error-cp"></div>
         </div>
 
@@ -1369,7 +1394,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         </div>
 
         <div class="form-field c2 c-prov campo-provincia">
-          <label for="cliente-provincia" class="obligatorio">Provincia</label>
+          <label for="cliente-provincia" id="label-provincia" class="obligatorio">Provincia</label>
           <input id="cliente-provincia" type="text" autocomplete="address-level1" oninput="this.value = this.value.toUpperCase()">
           <div class="form-error" id="error-provincia"></div>
         </div>
@@ -1435,15 +1460,55 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
     let carrito = JSON.parse(localStorage.getItem("carrito")) || [];
     let lotes = {};
 
-    // Tipo de IVA del envío: lo manda el servidor en /api/config-envio (ivaTipo); 10 % por defecto.
-    let configEnvio = { umbralGratis: 60, tarifaBase: 8, tarifaBaleares: 10, ivaTipo: 0.10 };
+    // Importe del envío gratis (lo manda el servidor en /api/config-envio)
+    let configEnvio = { umbralGratis: 60 };
 
-    // Misma regla que el servidor (zonaEnvio en server.js): 07xxx = Baleares; Canarias, Ceuta y
-    // Melilla no tienen envío. Sin código postal todavía, se muestra la tarifa de Península.
-    function zonaEnvioCarrito() {
-      const prefijo = (document.getElementById("cliente-cp")?.value || "").trim().slice(0, 2);
-      if (["35", "38", "51", "52"].includes(prefijo)) return null;
-      return prefijo === "07" ? "baleares" : "peninsula";
+    // ---- Gastos de envío: los calcula SIEMPRE el servidor (/api/envio/calcular) según el país, el código
+    // postal y las bolsas. Aquí solo se guarda la última respuesta para enseñarla; al pagar se recalcula.
+    let envioServidor = { clave: "", resultado: null, pidiendo: "" };
+    let temporizadorEnvio = null;
+
+    function paisFormulario() {
+      return (document.getElementById("cliente-pais")?.value || "ES") === "PT" ? "PT" : "ES";
+    }
+
+    function codigoPostalCompleto() {
+      const cp = (document.getElementById("cliente-cp")?.value || "").trim();
+      return paisFormulario() === "PT" ? /^\d{4}-\d{3}$/.test(cp) : /^\d{5}$/.test(cp);
+    }
+
+    // Lo que decide el envío: país, código postal, bolsas y el importe del café (envío gratis)
+    function claveEnvio(importeCafe) {
+      const bolsas = carrito.map(i => [i.tipo || "", i.peso || "", Number(i.cantidad) || 0]);
+      return JSON.stringify([paisFormulario(), (document.getElementById("cliente-cp")?.value || "").trim(), bolsas, Math.round(importeCafe * 100)]);
+    }
+
+    function pedirEnvio(importeCafe) {
+      const clave = claveEnvio(importeCafe);
+      if (envioServidor.pidiendo === clave) return;
+      envioServidor.pidiendo = clave;
+      clearTimeout(temporizadorEnvio);
+      temporizadorEnvio = setTimeout(async () => {
+        let resultado;
+        try {
+          const r = await fetch("/api/envio/calcular", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              pais: paisFormulario(),
+              codigoPostal: (document.getElementById("cliente-cp")?.value || "").trim(),
+              carrito: carrito.map(i => ({ tipo: i.tipo, peso: i.peso, cantidad: i.cantidad })),
+              importeCafe
+            })
+          });
+          resultado = await r.json().catch(() => ({ ok: false, error: "No se pudo calcular el envío." }));
+        } catch (e) {
+          resultado = { ok: false, error: "No se pudo calcular el envío. Revisa tu conexión.", sinConexion: true };
+        }
+        if (envioServidor.pidiendo !== clave) return;   // ya se pidió otro cálculo más reciente
+        envioServidor = { clave, resultado, pidiendo: "" };
+        renderCart();
+      }, 250);
     }
 
     async function cargarLotes() {
@@ -1467,14 +1532,15 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       }
     }
 
-    function calcularEnvioCarrito(totalCafe) {
-      if (totalCafe >= configEnvio.umbralGratis || totalCafe === 0) {
-        return { gratuito: true, total: 0 };
-      }
-      const base = Number(zonaEnvioCarrito() === "baleares" ? configEnvio.tarifaBaleares : configEnvio.tarifaBase);
-      const iva = Math.round(base * Number(configEnvio.ivaTipo ?? 0.10) * 100) / 100;
-      const total = Number((base + iva).toFixed(2));
-      return { gratuito: false, total };
+    // Estado del envío para pintarlo: { estado: "sin-cp" | "calculando" | "error" | "ok", ... }
+    function estadoEnvioCarrito(importeCafe) {
+      if (!codigoPostalCompleto()) return { estado: "sin-cp", total: 0 };
+      const clave = claveEnvio(importeCafe);
+      if (envioServidor.clave !== clave) { pedirEnvio(importeCafe); return { estado: "calculando", total: 0 }; }
+      const r = envioServidor.resultado || {};
+      if (!r.ok) return { estado: "error", total: 0, error: r.error };
+      if (!r.ventaActiva) return { estado: "error", total: 0, error: r.aviso };
+      return { estado: "ok", total: r.gratuito ? 0 : Number(r.total), gratuito: r.gratuito, plazo: r.plazo, etiqueta: r.etiqueta };
     }
 
     function actualizarContador() {
@@ -1627,20 +1693,41 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         ` : "";
       }
 
-      const envio = esEntregaMano ? { gratuito: true, total: 0 } : calcularEnvioCarrito(totalCafeConDescuento);
+      // El envío lo calcula el servidor según país, código postal y bolsas (cajas y zona de Correos)
+      const envio = esEntregaMano ? { estado: "ok", gratuito: true, total: 0 } : estadoEnvioCarrito(totalCafeConDescuento);
+      const eurTxt = v => Number(v).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
 
       if (cartShipping) {
-        if (envio.gratuito) {
+        if (envio.estado === "sin-cp") {
+          cartShipping.innerHTML = `
+            <span>Gastos de envío</span>
+            <span class="shipping-amount">—</span>
+            <span class="shipping-hint">Escribe tu código postal para calcularlos.</span>
+          `;
+        } else if (envio.estado === "calculando") {
+          cartShipping.innerHTML = `
+            <span>Gastos de envío</span>
+            <span class="shipping-amount">Calculando…</span>
+          `;
+        } else if (envio.estado === "error") {
+          cartShipping.innerHTML = `
+            <span>Gastos de envío</span>
+            <span class="shipping-amount">—</span>
+            <span class="shipping-aviso">${esc(envio.error || "No se pudo calcular el envío.")}</span>
+          `;
+        } else if (envio.gratuito) {
           cartShipping.innerHTML = `
             <span>Envío</span>
             <span class="shipping-free">${esEntregaMano ? "Gratis · entrega en mano" : "Gratis"}</span>
+            ${!esEntregaMano && envio.plazo ? `<span class="shipping-plazo">Entrega en ${esc(envio.plazo)}</span>` : ""}
           `;
         } else {
-          const faltan = (configEnvio.umbralGratis - totalCafeConDescuento).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+          const faltan = configEnvio.umbralGratis - totalCafeConDescuento;
           cartShipping.innerHTML = `
-            <span>Gastos de envío (${zonaEnvioCarrito() === "baleares" ? "Baleares" : "Península"})</span>
-            <span class="shipping-amount">${envio.total.toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</span>
-            <span class="shipping-hint">Añade ${faltan} más a tu pedido y el envío sale gratis.</span>
+            <span>Gastos de envío</span>
+            <span class="shipping-amount">${eurTxt(envio.total)}</span>
+            <span class="shipping-plazo">Entrega en ${esc(envio.plazo || "48-72 h")} · IVA incluido</span>
+            ${faltan > 0 ? `<span class="shipping-hint">Añade ${eurTxt(faltan)} más a tu pedido y el envío sale gratis.</span>` : ""}
           `;
         }
       }
@@ -1734,7 +1821,8 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
     function buscarDirecciones(texto) {
       clearTimeout(temporizadorDirecciones);
       const q = texto.trim();
-      if (q.length < 4) { cerrarSugerencias(); return; }
+      // El callejero (CartoCiudad) es solo de España: en Portugal la dirección se escribe a mano
+      if (q.length < 4 || paisFormulario() === "PT") { cerrarSugerencias(); return; }
       temporizadorDirecciones = setTimeout(async () => {
         const n = ++consultaDirecciones;
         try {
@@ -1814,10 +1902,17 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
     let ultimoCpConsultado = "";
 
     function onCodigoPostalInput(input) {
+      if (paisFormulario() === "PT") {
+        // Portugal: 4 cifras, guion y 3 cifras (el guion se pone solo)
+        const cifras = input.value.replace(/\D/g, "").slice(0, 7);
+        input.value = cifras.length > 4 ? `${cifras.slice(0, 4)}-${cifras.slice(4)}` : cifras;
+        renderCart();
+        return;
+      }
       input.value = input.value.replace(/\D/g, "").slice(0, 5);
 
-      // La tarifa depende de la zona (Península / Baleares): se recalcula al cambiar el prefijo.
-      if (input.value.length >= 2) renderCart();
+      // El precio del envío depende del código postal: se recalcula en el servidor al completarlo
+      renderCart();
 
       if (input.value.length === 5) {
         autocompletarPorCodigoPostal(input.value);
@@ -1900,6 +1995,10 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       document.getElementById("campo-nombre").classList.toggle("c6", esEmpresa);
       document.getElementById("campo-nombre").classList.toggle("c3", !esEmpresa);
       if (esEmpresa) document.getElementById("cliente-apellidos").value = "";
+      if (paisFormulario() === "PT") {
+        document.getElementById("label-dni").textContent = "NIF (Portugal)";
+        document.getElementById("cliente-dni").placeholder = "123456789";
+      }
     }
 
     function validarEmail(valor) {
@@ -1912,7 +2011,37 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
     }
 
     function validarCodigoPostal(valor) {
-      return /^(0[1-9]|[1-4]\d|5[0-2])\d{3}$/.test((valor || "").trim());
+      const v = (valor || "").trim();
+      return paisFormulario() === "PT" ? /^[1-8]\d{3}-\d{3}$/.test(v) : /^(0[1-9]|[1-4]\d|5[0-2])\d{3}$/.test(v);
+    }
+
+    // NIF de Portugal: 9 cifras, la última de control (módulo 11). Misma regla que el servidor.
+    function validarNifPortugal(valor) {
+      const v = (valor || "").trim().toUpperCase().replace(/^PT/, "").replace(/[-\s]/g, "");
+      if (!/^\d{9}$/.test(v)) return false;
+      let suma = 0;
+      for (let i = 0; i < 8; i++) suma += Number(v[i]) * (9 - i);
+      const control = 11 - (suma % 11);
+      return (control >= 10 ? 0 : control) === Number(v[8]);
+    }
+
+    // Cambio de país (España / Portugal): textos del formulario, formato del código postal y nuevo cálculo del envío
+    function onPaisChange() {
+      const pt = paisFormulario() === "PT";
+      const esEmpresa = (document.querySelector('input[name="tipo-cliente"]:checked') || {}).value === "empresa";
+      const cp = document.getElementById("cliente-cp");
+      cp.maxLength = pt ? 8 : 5;
+      cp.placeholder = pt ? "1000-001" : "28001";
+      if (pt ? !/^[\d-]*$/.test(cp.value) || cp.value.length > 8 : !/^\d{0,5}$/.test(cp.value)) cp.value = "";
+      document.getElementById("label-provincia").textContent = pt ? "Distrito" : "Provincia";
+      document.getElementById("label-dni").textContent = pt ? "NIF (Portugal)" : (esEmpresa ? "CIF" : "DNI / NIF / NIE");
+      document.getElementById("cliente-dni").placeholder = pt ? "123456789" : (esEmpresa ? "B12345678" : "12345678A");
+      document.getElementById("cliente-telefono").placeholder = pt ? "912345678" : "612345678";
+      document.querySelector(".form-ayuda").textContent = pt
+        ? "Envíos a Portugal peninsular (Azores y Madeira no). Escribe la localidad y el distrito."
+        : "Al escribir el código postal rellenamos la localidad y la provincia.";
+      ultimoCpConsultado = "";
+      renderCart();
     }
 
     function leerClienteFormulario() {
@@ -1926,6 +2055,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         telefono: document.getElementById("cliente-telefono").value.trim(),
         email: document.getElementById("cliente-email").value.trim(),
         direccion: document.getElementById("cliente-direccion").value.trim(),
+        pais: paisFormulario(),
         codigoPostal: document.getElementById("cliente-cp").value.trim(),
         localidad: document.getElementById("cliente-localidad").value.trim(),
         provincia: document.getElementById("cliente-provincia").value.trim(),
@@ -1954,9 +2084,12 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       if (!cliente.nombre) { marcarErrorCliente("nombre", esEmpresa ? "Introduce la razón social." : "Introduce el nombre."); valido = false; }
       if (!esEmpresa && !cliente.apellidos) { marcarErrorCliente("apellidos", "Introduce los apellidos."); valido = false; }
 
+      const esPortugal = cliente.pais === "PT";
       if (!cliente.dni) {
-        marcarErrorCliente("dni", esEmpresa ? "Introduce el CIF." : "Introduce el DNI/NIF/NIE.");
+        marcarErrorCliente("dni", esPortugal ? "Introduce el NIF." : esEmpresa ? "Introduce el CIF." : "Introduce el DNI/NIF/NIE.");
         valido = false;
+      } else if (esPortugal) {
+        if (!validarNifPortugal(cliente.dni)) { marcarErrorCliente("dni", "El NIF no es válido (9 cifras)."); valido = false; }
       } else if (esEmpresa) {
         if (!validarCif(cliente.dni)) { marcarErrorCliente("dni", "El CIF no es válido."); valido = false; }
       } else if (!validarDniNie(cliente.dni)) {
@@ -1971,7 +2104,10 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       }
 
       if (!cliente.telefono) { marcarErrorCliente("telefono", "Introduce el móvil."); valido = false; }
-      else if (!validarTelefonoMovil(cliente.telefono)) { marcarErrorCliente("telefono", "Debe ser un móvil español (9 dígitos, empieza por 6 o 7)."); valido = false; }
+      else if (esPortugal ? !/^(\+?351)?9\d{8}$/.test(cliente.telefono.replace(/[\s-]/g, "")) : !validarTelefonoMovil(cliente.telefono)) {
+        marcarErrorCliente("telefono", esPortugal ? "Debe ser un móvil portugués (9 dígitos, empieza por 9)." : "Debe ser un móvil español (9 dígitos, empieza por 6 o 7).");
+        valido = false;
+      }
 
       if (!cliente.email) { marcarErrorCliente("email", "Introduce el email."); valido = false; }
       else if (!validarEmail(cliente.email)) { marcarErrorCliente("email", "El email no es válido."); valido = false; }
@@ -1979,11 +2115,20 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       if (!cliente.direccion) { marcarErrorCliente("direccion", "Introduce la dirección de envío."); valido = false; }
 
       if (!cliente.codigoPostal) { marcarErrorCliente("cp", "Introduce el código postal."); valido = false; }
-      else if (!validarCodigoPostal(cliente.codigoPostal)) { marcarErrorCliente("cp", "Código postal no válido."); valido = false; }
-      else if (!zonaEnvioCarrito()) { marcarErrorCliente("cp", "De momento solo enviamos a Península y Baleares."); valido = false; }
+      else if (!validarCodigoPostal(cliente.codigoPostal)) {
+        marcarErrorCliente("cp", cliente.pais === "PT" ? "Código postal no válido (formato 1000-001)." : "Código postal no válido.");
+        valido = false;
+      } else {
+        // Destino sin envío (Canarias, Ceuta, Melilla, Azores...): lo dice el servidor en su cálculo
+        const r = envioServidor.resultado;
+        if (r && envioServidor.clave.includes(JSON.stringify(cliente.codigoPostal)) && (!r.ok || !r.ventaActiva)) {
+          marcarErrorCliente("cp", r.ok ? r.aviso : r.error);
+          valido = false;
+        }
+      }
 
       if (!cliente.localidad) { marcarErrorCliente("localidad", "Introduce la localidad."); valido = false; }
-      if (!cliente.provincia) { marcarErrorCliente("provincia", "Introduce la provincia."); valido = false; }
+      if (!cliente.provincia) { marcarErrorCliente("provincia", esPortugal ? "Introduce el distrito." : "Introduce la provincia."); valido = false; }
 
       return valido;
     }
@@ -2011,6 +2156,9 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
         const input = document.getElementById(`cliente-${mapaId[campo] || campo}`);
         if (input) input.value = guardado[campo];
       });
+      // País guardado (España / Portugal): textos del formulario y nuevo cálculo del envío
+      if (guardado.pais) onPaisChange();
+      else renderCart();
     }
 
     // ---- Código de descuento (bienvenida de la newsletter) ----
@@ -2169,7 +2317,7 @@ html body .page-back-link,html body .historia-back-link,html body .volver-link{d
       };
 
       // Solo se consulta con un documento válido y el nombre escrito (y los apellidos, si es particular)
-      const documentoValido = esEmpresa ? validarCif(dni) : validarDniNie(dni);
+      const documentoValido = paisFormulario() === "PT" ? validarNifPortugal(dni) : esEmpresa ? validarCif(dni) : validarDniNie(dni);
       if (!documentoValido || !nombre || (!esEmpresa && !apellidos)) {
         quitarAviso();
         return;

@@ -8,6 +8,7 @@ const PDFDocument = require("pdfkit");
 const QRCode = require("qrcode");
 const crypto = require("crypto");
 const verifactu = require("./verifactu");
+const envios = require("./envios"); // gastos de envío por cajas y zonas (configuración en config-envios.js)
 
 const app = express();
 
@@ -132,7 +133,7 @@ app.post("/webhook/stripe", express.raw({ type: "application/json" }), async (re
 //-------------------------------------------------------------------------------------------------CIERRA - WEBHOOK DE STRIPE--------------------------------------------------------------------------------------------//
 
 // Versión de condiciones-venta.html que acepta el cliente (cambiarla cuando se modifiquen las condiciones)
-const CONDICIONES_VERSION = "2026-12-14";
+const CONDICIONES_VERSION = "2026-12-30";
 
 // La foto de un productor se sube desde el panel ya reducida (JPEG de ~900 px): necesita más que los 100 KB por defecto.
 app.use("/api/productores", express.json({ limit: "1mb" }));
@@ -654,37 +655,55 @@ function tipoIvaEnvio(envio) {
   return Number.isFinite(tipo) && tipo >= 0 ? tipo : IVA_ENVIO_TIPO_ANTIGUO;
 }
 
-// umbralGratis: importe del café (con su IVA del 10% incluido) a partir del cual no se cobra envío.
-// tarifaBase: coste del envío sin IVA cuando no se llega al umbral. Son valores de partida, editables
-// desde el panel admin en cuanto haya tarifas reales de transportista (MRW, SEUR, InPost...).
-// tarifaBaleares: igual que tarifaBase, para códigos postales 07xxx. DHL cobra más a Palma (zona B)
-// que a la Península (zona A), y el resto de islas puede llevar recargo: se aplica a todo Baleares.
-const CONFIG_ENVIO_DEFECTO = { umbralGratis: 60, tarifaBase: 8, tarifaBaleares: 10 };
+// Gastos de envío por CAJAS y ZONA de Correos: el cálculo está en envios.js y todo lo que se puede
+// cambiar (cajas, zonas, tarifas, IVA, suplementos) en config-envios.js. Aquí solo queda el importe
+// de envío gratis (umbralGratis: café con su IVA incluido), que se edita desde el panel (pestaña Envío).
+// Las tarifas antiguas guardadas en Redis (tarifaBase, tarifaBaleares) ya no se usan.
+const CONFIG_ENVIO_DEFECTO = { umbralGratis: 60 };
 
 async function leerConfigEnvio() {
-  return { ...CONFIG_ENVIO_DEFECTO, ...(await redisGet("config_envio", CONFIG_ENVIO_DEFECTO)) };
+  const guardada = (await redisGet("config_envio", CONFIG_ENVIO_DEFECTO)) || {};
+  const umbral = Number(guardada.umbralGratis);
+  return { umbralGratis: Number.isFinite(umbral) && umbral >= 0 ? umbral : CONFIG_ENVIO_DEFECTO.umbralGratis };
 }
 
-// Zona de envío según el código postal. Canarias (35, 38), Ceuta (51) y Melilla (52) quedan fuera:
-// no llevan IVA sino IGIC/IPSI y el envío requiere trámite aduanero.
-const ZONAS_ENVIO = {
-  peninsula: "Península",
-  baleares: "Baleares"
-};
-
-function zonaEnvio(codigoPostal) {
-  const prefijo = String(codigoPostal || "").trim().slice(0, 2);
-  if (["35", "38", "51", "52"].includes(prefijo)) return null;
-  return prefijo === "07" ? "baleares" : "peninsula";
-}
-
+// Nombre del destino para la factura y Stripe («Península», «Baleares», «Portugal»...).
+// Los pedidos antiguos solo guardan envio.zona = "peninsula" | "baleares".
 function etiquetaZonaEnvio(envio) {
-  return ZONAS_ENVIO[envio && envio.zona] || ZONAS_ENVIO.peninsula;
+  if (envio && envio.etiqueta) return envio.etiqueta;
+  const t = envios.CONFIG.territorios[envio && envio.zona];
+  return t ? t.nombre : "Península";
 }
 
+// País del cliente: España salvo que el carrito diga Portugal
+function paisCliente(cliente) {
+  return String((cliente && cliente.pais) || "ES").toUpperCase() === "PT" ? "PT" : "ES";
+}
+
+// Envío de un pedido (siempre calculado aquí, nunca con lo que mande el navegador).
+//  unidades: [{ peso: "250", cantidad }]; importeCafe: café con IVA (decide el envío gratis);
+//  gruposIva: [{ tipo, valor }] para repartir el IVA del envío entre los tipos de los productos.
+// Devuelve el objeto de envios.calcularEnvioPedido ({ ok, total, base, iva, desglose, cajas, ... }).
+async function calcularEnvioServidor({ pais, codigoPostal, unidades, importeCafe, gruposIva, zonaFija }) {
+  const { umbralGratis } = await leerConfigEnvio();
+  return envios.calcularEnvioPedido({ pais, codigoPostal, unidades, importeCafe, umbralGratis, gruposIva, zonaFija });
+}
+
+// Líneas de IVA del envío de un pedido: una por tipo (normalmente solo la del 10 %).
+// Los pedidos antiguos no tienen desglose: se usa su base/IVA/tipo de siempre.
+function lineasIvaEnvio(envio) {
+  if (!envio || envio.gratuito) return [];
+  if (Array.isArray(envio.desglose) && envio.desglose.length) {
+    return envio.desglose.map(d => ({ tipo: Number(d.tipo), base: Number(d.base), iva: Number(d.iva), total: Number(d.total) }));
+  }
+  return [{ tipo: tipoIvaEnvio(envio), base: Number(envio.base), iva: Number(envio.iva), total: Number(envio.total) }];
+}
+
+// Datos públicos: importe del envío gratis, plazo y precio más bajo (para los textos de la web).
+// No incluye costes de Correos ni la tabla de zonas.
 app.get("/api/config-envio", async (req, res) => {
   try {
-    res.json({ ...(await leerConfigEnvio()), ivaTipo: IVA_ENVIO_TIPO });
+    res.json({ ...(await leerConfigEnvio()), ivaTipo: IVA_ENVIO_TIPO, plazo: envios.CONFIG.plazo, desde: envios.preciosDesde() });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo leer la configuración de envío" });
@@ -694,42 +713,69 @@ app.get("/api/config-envio", async (req, res) => {
 app.put("/api/config-envio", requiereAdmin, async (req, res) => {
   try {
     const umbralGratis = Number(req.body.umbralGratis);
-    const tarifaBase = Number(req.body.tarifaBase);
-    const tarifaBaleares = Number(req.body.tarifaBaleares);
-
     if (!Number.isFinite(umbralGratis) || umbralGratis < 0) {
       return res.status(400).json({ error: "El importe mínimo para envío gratis no es válido" });
     }
-    if (!Number.isFinite(tarifaBase) || tarifaBase < 0) {
-      return res.status(400).json({ error: "La tarifa de envío a Península no es válida" });
-    }
-    if (!Number.isFinite(tarifaBaleares) || tarifaBaleares < 0) {
-      return res.status(400).json({ error: "La tarifa de envío a Baleares no es válida" });
-    }
-
-    const config = { umbralGratis, tarifaBase, tarifaBaleares };
+    const config = { umbralGratis };
     await redisSet("config_envio", config);
     res.json({ success: true, config });
-
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo guardar la configuración de envío" });
   }
 });
 
-// A partir del total del café (con IVA) y la zona del cliente, calcula si hay portes y su importe
-// (base + IVA del envío). El umbral de envío gratis es el mismo para todas las zonas.
-function calcularEnvio(totalCafeConIva, config, zona) {
-  if (totalCafeConIva >= config.umbralGratis) {
-    return { gratuito: true, base: 0, iva: 0, total: 0, tipo: IVA_ENVIO_TIPO, zona };
+// Tabla de precios por zona y caja para el panel (con costes de Correos: solo administración)
+app.get("/api/envio/tabla", requiereAdmin, (req, res) => {
+  const cfg = envios.CONFIG;
+  const nombres = {
+    "1": "Madrid", "2": "Provincias limítrofes", "3": "Resto de la Península", "3+": "Península larga distancia",
+    "4": "Mallorca, Ceuta y Melilla", "4+": "Menorca, Ibiza y Formentera", "5": "Gran Canaria y Tenerife",
+    "5+": "Resto de Canarias", "7": "Portugal peninsular"
+  };
+  const cerradas = { "5": "canarias", "5+": "canarias" };
+  const cajas = Object.entries(cfg.cajas).map(([id, c]) => {
+    const peso = envios.pesoFacturable(id, c.bolsas);
+    return { id, nombre: c.nombre, medidas: `${c.largo}×${c.ancho}×${c.alto} cm`, tramo: peso.tramo, hastaKg: cfg.tramosKg[peso.tramo] };
+  });
+  const zonas = Object.keys(cfg.tarifas).map(zona => ({
+    zona, nombre: nombres[zona] || "",
+    ventaActiva: !(cerradas[zona] && cfg.territorios[cerradas[zona]].ventaActiva === false),
+    precios: cajas.map(c => {
+      const coste = cfg.tarifas[zona][c.tramo];
+      return { coste, cliente: envios.precioClienteCent(Math.round(coste * 100)) / 100 };
+    })
+  }));
+  res.json({ plazo: cfg.plazo, factor: cfg.factorPrecioCliente, cajas, zonas });
+});
+
+// Precio del envío para el carrito (se llama al cambiar las bolsas, el país o el código postal).
+// Solo sirve para enseñarlo: al pagar se vuelve a calcular con los precios reales del catálogo.
+// Responde únicamente lo que puede ver el cliente (precio con IVA, plazo y avisos).
+app.post("/api/envio/calcular", async (req, res) => {
+  try {
+    const b = req.body || {};
+    const items = Array.isArray(b.carrito) ? b.carrito.slice(0, 50) : [];
+    const unidades = [];
+    for (const item of items) {
+      if (!item || item.tipo === "regalo") continue;
+      if (item.tipo === "suscripcion") { unidades.push({ peso: PESO_SUSCRIPCION, cantidad: BOLSAS_SUSCRIPCION }); continue; }
+      unidades.push({ peso: String(item.peso || ""), cantidad: Number(item.cantidad) });
+    }
+    if (!unidades.length) return res.json({ ok: false, error: "El carrito está vacío." });
+    const importeCafe = Math.max(0, Number(b.importeCafe) || 0);
+    const r = await calcularEnvioServidor({
+      pais: String(b.pais || "ES").slice(0, 2), codigoPostal: String(b.codigoPostal || "").slice(0, 10),
+      unidades, importeCafe, gruposIva: [{ tipo: IVA_TIPO, valor: importeCafe }]
+    });
+    const publico = envios.envioParaCliente(r);
+    if (publico.ok) publico.umbralGratis = (await leerConfigEnvio()).umbralGratis;
+    res.json(publico);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ ok: false, error: "No se pudo calcular el envío" });
   }
-
-  const base = Number(zona === "baleares" ? config.tarifaBaleares : config.tarifaBase);
-  const iva = Math.round(base * IVA_ENVIO_TIPO * 100) / 100;
-  const total = Math.round((base + iva) * 100) / 100;
-
-  return { gratuito: false, base, iva, total, tipo: IVA_ENVIO_TIPO, zona };
-}
+});
 
 // Código privado de ENTREGA EN MANO (familia, amigos, vecinos): quien lo escribe en el carrito no paga
 // envío porque el café se le lleva en mano o lo recoge en persona. Se guarda aparte («config_entrega_mano»)
@@ -2205,9 +2251,9 @@ function dibujarDatosCliente(doc, cliente, ancho = 495) {
   doc.moveDown(0.3);
   doc.font("Helvetica").fontSize(10).fillColor(COLOR_BLACK)
     .text(`${c.nombre || ""} ${c.apellidos || ""}`.trim(), { width: ancho })
-    .text(`${esEmpresa ? "CIF" : "DNI/NIE"}: ${c.dni || "—"}`, { width: ancho })
+    .text(`${paisCliente(c) === "PT" ? "NIF" : esEmpresa ? "CIF" : "DNI/NIE"}: ${c.dni || "—"}`, { width: ancho })
     .text(c.direccion || "", { width: ancho })
-    .text(`${c.codigoPostal || ""} ${c.localidad || ""} (${c.provincia || ""})`, { width: ancho })
+    .text(`${c.codigoPostal || ""} ${c.localidad || ""} (${c.provincia || ""})${paisCliente(c) === "PT" ? " · PORTUGAL" : ""}`, { width: ancho })
     .text(`${c.email || ""} · ${c.telefono || ""}`, { width: ancho });
   doc.moveDown(1.5);
 }
@@ -2245,13 +2291,16 @@ function construirLineasFactura(pedido) {
     };
   });
 
-  if (pedido.envio && !pedido.envio.gratuito) {
+  // Normalmente una sola línea (al 10 %). Si el pedido mezclara productos a distintos tipos de IVA,
+  // el envío sale repartido en una línea por tipo (mismo total).
+  const partesEnvio = lineasIvaEnvio(pedido.envio);
+  for (const parte of partesEnvio) {
     lineas.push({
-      descripcion: `Gastos de envío (${etiquetaZonaEnvio(pedido.envio)})`,
+      descripcion: `Gastos de envío (${etiquetaZonaEnvio(pedido.envio)})` + (partesEnvio.length > 1 ? ` · parte al ${Math.round(parte.tipo * 100)} %` : ""),
       cantidad: 1,
-      precioUnitarioSinIva: pedido.envio.base,
-      tipoIva: tipoIvaEnvio(pedido.envio),
-      totalConIva: pedido.envio.total
+      precioUnitarioSinIva: parte.base,
+      tipoIva: parte.tipo,
+      totalConIva: parte.total
     });
   }
 
@@ -2406,11 +2455,9 @@ async function construirFacturaPDF(pedido) {
     const totalCafe = totalPedido(pedido);
     const { base: baseCafe, iva: ivaCafe } = desglosarIva(totalCafe);
 
-    const envio = pedido.envio && !pedido.envio.gratuito ? pedido.envio : null;
-
     const grupos = agruparPorTipo([
       { pct: IVA_TIPO, base: baseCafe, iva: ivaCafe, total: totalCafe },
-      ...(envio ? [{ pct: tipoIvaEnvio(envio), base: envio.base, iva: envio.iva, total: envio.total }] : [])
+      ...lineasIvaEnvio(pedido.envio).map(p => ({ pct: p.tipo, base: p.base, iva: p.iva, total: p.total }))
     ], "pct", ["base", "iva", "total"]);
 
     dibujarDesgloseIva(doc, grupos);
@@ -2937,23 +2984,30 @@ function datosFacturaPedido(pedido) {
   const totalCafe = Number(totalPedido(pedido).toFixed(2));
   const { base, iva } = desglosarIva(totalCafe);
   const filas = [{ tipo: 10, base: verifactu.aCentimos(base), cuota: verifactu.aCentimos(iva) }];
-  const envio = pedido.envio && !pedido.envio.gratuito ? pedido.envio : null;
-  if (envio) {
+  for (const parte of lineasIvaEnvio(pedido.envio)) {
     filas.push({
-      tipo: Math.round(tipoIvaEnvio(envio) * 100),
-      base: verifactu.aCentimos(envio.base),
-      cuota: verifactu.aCentimos(envio.iva)
+      tipo: Math.round(parte.tipo * 100),
+      base: verifactu.aCentimos(parte.base),
+      cuota: verifactu.aCentimos(parte.iva)
     });
   }
   const desglose = agruparPorTipo(filas, "tipo", ["base", "cuota"]);
 
   const cuotaTotal = desglose.reduce((suma, d) => suma + d.cuota, 0);
   const c = pedido.cliente || {};
+  const nombreDestinatario = `${c.nombre || ""} ${c.apellidos || ""}`.trim();
+  // Cliente de Portugal: se identifica con IDOtro (país PT). Empresa: NIF-IVA (tipo 02, «PT» + NIF);
+  // particular: documento oficial de su país de residencia (tipo 04, su NIF portugués).
+  const destinatario = paisCliente(c) === "PT"
+    ? (c.tipoCliente === "empresa"
+      ? { nombre: nombreDestinatario, pais: "PT", idType: "02", id: `PT${claveCliente(c)}` }
+      : { nombre: nombreDestinatario, pais: "PT", idType: "04", id: claveCliente(c) })
+    : { nombre: nombreDestinatario, nif: claveCliente(c) };
   return {
     serie: "FACT",
     tipoFactura: "F1",
     descripcion: "Venta de café en la tienda online",
-    destinatario: { nombre: `${c.nombre || ""} ${c.apellidos || ""}`.trim(), nif: claveCliente(c) },
+    destinatario,
     desglose,
     cuotaTotal,
     importeTotal: desglose.reduce((suma, d) => suma + d.base, 0) + cuotaTotal
@@ -3200,18 +3254,37 @@ function validarClienteServidor(cliente) {
     }
   }
 
-  if (esEmpresa) {
-    if (!validarCif(cliente.dni)) return "El CIF no es válido";
-  } else if (!validarDniNie(cliente.dni)) {
-    return "El DNI/NIF/NIE no es válido";
+  const pais = paisCliente(cliente);
+  if (pais === "PT") {
+    if (!validarNifPortugal(cliente.dni)) return "El NIF portugués no es válido (9 cifras)";
+    if (!/^(\+?351)?9\d{8}$/.test(String(cliente.telefono).replace(/[\s-]/g, ""))) return "El telemóvel no es válido (9 cifras, empieza por 9)";
+  } else {
+    if (esEmpresa) {
+      if (!validarCif(cliente.dni)) return "El CIF no es válido";
+    } else if (!validarDniNie(cliente.dni)) {
+      return "El DNI/NIF/NIE no es válido";
+    }
+    if (!/^[67]\d{8}$/.test(String(cliente.telefono).replace(/[\s-]/g, ""))) return "El teléfono móvil no es válido";
   }
-
-  if (!/^[67]\d{8}$/.test(String(cliente.telefono).replace(/[\s-]/g, ""))) return "El teléfono móvil no es válido";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(cliente.email).trim())) return "El email no es válido";
-  if (!/^(0[1-9]|[1-4]\d|5[0-2])\d{3}$/.test(String(cliente.codigoPostal).trim())) return "El código postal no es válido";
-  if (!zonaEnvio(cliente.codigoPostal)) return "De momento solo enviamos a Península y Baleares";
+
+  // Código postal y destino: las mismas reglas que el cálculo del envío (envios.js)
+  const destino = envios.destinoEnvio(pais, cliente.codigoPostal);
+  if (destino.error) return destino.error;
+  const territorio = envios.CONFIG.territorios[destino.territorio];
+  if (territorio && territorio.ventaActiva === false) return territorio.aviso || "De momento no enviamos a ese destino";
 
   return null;
+}
+
+// NIF de Portugal: 9 cifras y la última es de control (módulo 11)
+function validarNifPortugal(valor) {
+  const v = String(valor || "").trim().toUpperCase().replace(/^PT/, "").replace(/[-\s]/g, "");
+  if (!/^\d{9}$/.test(v)) return false;
+  let suma = 0;
+  for (let i = 0; i < 8; i++) suma += Number(v[i]) * (9 - i);
+  const control = 11 - (suma % 11);
+  return (control >= 10 ? 0 : control) === Number(v[8]);
 }
 
 //-------------------------------------------------------------------------------------------------CIERRA - VALIDACIÓN DE DATOS DEL CLIENTE--------------------------------------------------------------------------------------------//
@@ -3441,8 +3514,9 @@ app.post("/create-checkout-session", async (req, res) => {
     // en datos que luego se muestran en el panel, los emails y la factura).
     const LIMITES_CLIENTE = {
       tipoCliente: 20, nombre: 100, apellidos: 100, dni: 20, telefono: 20, email: 120,
-      direccion: 160, codigoPostal: 5, localidad: 80, provincia: 80, preferenciaContacto: 10
+      direccion: 160, codigoPostal: 8, localidad: 80, provincia: 80, preferenciaContacto: 10, pais: 2
     };
+    cliente.pais = paisCliente(cliente);   // "ES" o "PT"; cualquier otra cosa se toma como España
     for (const campo of Object.keys(cliente)) {
       if (!LIMITES_CLIENTE[campo]) delete cliente[campo];
     }
@@ -3610,10 +3684,23 @@ app.post("/create-checkout-session", async (req, res) => {
     // El importe del café (con su 10% de IVA) decide si hay portes: nunca nos fiamos de lo que
     // calculó el navegador, se recalcula aquí con los precios reales del catálogo.
     const totalCafe = lineItems.reduce((suma, li) => suma + li.precioUnitario * li.cantidad, 0);
-    const configEnvio = await leerConfigEnvio();
-    let envio = calcularEnvio(totalCafe, configEnvio, zonaEnvio(cliente.codigoPostal));
+    // Envío por cajas y zona (envios.js). Se guarda en el pedido con la zona de Correos, las cajas
+    // y el coste de Correos sin IVA (datos internos: el cliente solo ve el precio y el plazo).
+    let envio = await calcularEnvioServidor({
+      pais: cliente.pais,
+      codigoPostal: cliente.codigoPostal,
+      unidades: lineItems.map(li => ({ peso: li.item.peso, cantidad: li.cantidad })),
+      importeCafe: totalCafe,
+      gruposIva: [{ tipo: IVA_TIPO, valor: totalCafe }]
+    });
+    if (!envio.ok) return res.status(400).json({ campo: "cp", error: envio.error });
+    if (!envio.ventaActiva) return res.status(400).json({ campo: "cp", error: envio.aviso });
+    delete envio.ok;
     if (entregaMano) {
-      envio = { gratuito: true, base: 0, iva: 0, total: 0, tipo: IVA_ENVIO_TIPO, zona: envio.zona, entregaMano: true };
+      envio = { ...envio, gratuito: true, base: 0, iva: 0, total: 0, desglose: [], entregaMano: true };
+    }
+    if (!envio.gratuito && !(envio.total > 0)) {
+      return res.status(400).json({ campo: "cp", error: "No se pudo calcular el envío. Revisa el código postal." });
     }
 
     const stripeLineItems = lineItems.map(li => li.lineItem);
@@ -3624,7 +3711,7 @@ app.post("/create-checkout-session", async (req, res) => {
           currency: "eur",
           product_data: {
             name: "Gastos de envío",
-            description: `Envío a ${etiquetaZonaEnvio(envio)} (IVA ${Math.round(envio.tipo * 100)}% incluido)`
+            description: `Envío a ${etiquetaZonaEnvio(envio)} · ${envio.plazo} (IVA incluido)`
           },
           unit_amount: Math.round(envio.total * 100)
         },
@@ -4318,7 +4405,28 @@ async function procesarSuscripciones() {
         } else {
           const precioBolsa = precioBolsaSuscripcion(lote, config);
           const totalCafe = redondear2(precioBolsa * BOLSAS_SUSCRIPCION);
-          const envio = calcularEnvio(totalCafe, await leerConfigEnvio(), zonaEnvio(s.cliente.codigoPostal));
+          // Envío de la suscripción: 2 bolsas de 250 g (caja pequeña) a la zona del suscriptor
+          const calculado = await calcularEnvioServidor({
+            pais: paisCliente(s.cliente), codigoPostal: s.cliente.codigoPostal,
+            unidades: [{ peso: PESO_SUSCRIPCION, cantidad: BOLSAS_SUSCRIPCION }],
+            importeCafe: totalCafe, gruposIva: [{ tipo: IVA_TIPO, valor: totalCafe }]
+          });
+          let envio;
+          if (calculado.ok) {
+            delete calculado.ok;
+            envio = calculado;
+          } else {
+            // No debería pasar (el código postal se validó al suscribirse): se cobra la caja pequeña de Zona 3
+            const reserva = await calcularEnvioServidor({
+              zonaFija: { zona: envios.CONFIG.zonaTarjetaRegalo, territorio: "peninsula" },
+              unidades: [{ peso: PESO_SUSCRIPCION, cantidad: BOLSAS_SUSCRIPCION }],
+              importeCafe: totalCafe, gruposIva: [{ tipo: IVA_TIPO, valor: totalCafe }]
+            });
+            delete reserva.ok;
+            envio = reserva;
+            await avisarEmpresaTexto("Suscripción: envío sin calcular",
+              `No se pudo calcular el envío de la suscripción de ${s.cliente.email} (${calculado.error}). Se ha usado la tarifa de Zona 3.`);
+          }
           s.aviso = {
             fecha: new Date().toISOString(), lote: lote.codigo, proceso: lote.proceso, tueste: etiquetaTueste(lote),
             precioOriginal: Number(lote.precios[PESO_SUSCRIPCION]), precioBolsa, envio, total: redondear2(totalCafe + (envio.gratuito ? 0 : envio.total))
@@ -4545,7 +4653,8 @@ async function validarTarjetaRegalo(codigo) {
   return { tarjetas, t, libre };
 }
 
-// Precio de una tarjeta regalo de N bolsas: N × precio de la bolsa de 250 g del lote + envío a Península
+// Precio de una tarjeta regalo de N bolsas: N × precio de la bolsa de 250 g del lote + envío de esas bolsas
+// a la zona fija de config-envios.js (zonaTarjetaRegalo, Zona 3): aún no se sabe a dónde irá.
 async function precioTarjetaRegalo(codigoLote, bolsas) {
   const catalogo = await leerCatalogo();
   const lote = catalogo[codigoLote];
@@ -4554,7 +4663,12 @@ async function precioTarjetaRegalo(codigoLote, bolsas) {
     throw new Error("Ese café ya no está a la venta. Recarga la tienda.");
   }
   const cafe = redondear2(Number(lote.precios[PESO_SUSCRIPCION]) * bolsas);
-  const envio = calcularEnvio(cafe, await leerConfigEnvio(), "peninsula");
+  const envio = await calcularEnvioServidor({
+    zonaFija: { zona: envios.CONFIG.zonaTarjetaRegalo, territorio: "peninsula" },
+    unidades: [{ peso: PESO_SUSCRIPCION, cantidad: bolsas }],
+    importeCafe: cafe, gruposIva: [{ tipo: IVA_TIPO, valor: cafe }]
+  });
+  if (!envio.ok) throw new Error(envio.error);
   return { lote, cafe, envio: envio.gratuito ? 0 : envio.total, total: redondear2(cafe + (envio.gratuito ? 0 : envio.total)) };
 }
 

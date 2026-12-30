@@ -1142,9 +1142,9 @@
     <!-- ===================== ENVÍO ===================== -->
     <div id="tab-envio" hidden>
       <p class="subtitle">
-        Umbral y tarifas de envío a Península y Baleares (CP 07xxx). Canarias, Ceuta y Melilla no tienen envío.
-        El envío se cobra aparte en el checkout (con 10% de IVA, el mismo que el café)
-        solo cuando el pedido de café no llega al importe mínimo.
+        El envío se calcula solo por cajas y zona de Correos (Paq Estándar a domicilio, 48-72 h).
+        Las cajas, zonas y tarifas se cambian en el archivo <strong>config-envios.js</strong> de la web.
+        Aquí solo se elige a partir de qué importe de café el envío es gratis.
       </p>
 
       <div class="box" style="margin:0">
@@ -1153,22 +1153,18 @@
             <label>Envío gratis a partir de (€, con IVA del café)</label>
             <input type="number" id="envio-umbral" step="0.01" min="0">
           </div>
-
-          <div class="field">
-            <label>Tarifa Península (€, sin IVA)</label>
-            <input type="number" id="envio-tarifa" step="0.01" min="0">
-          </div>
-
-          <div class="field">
-            <label>Tarifa Baleares (€, sin IVA)</label>
-            <input type="number" id="envio-tarifa-baleares" step="0.01" min="0">
-          </div>
         </div>
 
         <div class="save-bar" style="margin-top:20px;padding:0;border:none;background:transparent">
           <button class="btn" id="save-envio-btn" onclick="guardarConfigEnvio()">Guardar</button>
           <span id="envio-feedback"></span>
         </div>
+      </div>
+
+      <!-- Tabla de precios por caja y zona (solo lectura; sale de config-envios.js) -->
+      <div class="box" style="margin-top:16px">
+        <p class="subtitle" style="margin-top:0">Precios por caja (coste de Correos sin IVA → lo que paga el cliente, IVA incluido)</p>
+        <div id="envio-tabla">Cargando…</div>
       </div>
 
       <!-- Código privado de entrega en mano (familia, amigos, vecinos): sin gastos de envío -->
@@ -2169,6 +2165,7 @@
 
             ${pedido.avisoStock ? `<p class="error-msg">${escaparHtml(pedido.avisoStock)}</p>` : ""}
             ${pedido.envio && pedido.envio.entregaMano ? `<p style="margin:8px 0;padding:8px 12px;border-radius:8px;background:#fff4dc;color:#7a5410;font-weight:700">🤝 ENTREGA EN MANO / RECOGIDA · sin gastos de envío (no mandar por mensajería)</p>` : ""}
+            ${pedido.envio && Array.isArray(pedido.envio.cajas) && pedido.envio.cajas.length && !pedido.envio.entregaMano ? `<p style="margin:8px 0;font-size:13px">📦 Envío Correos · Zona ${pedido.envio.zonaCorreos} · ${pedido.envio.cajas.map(c => `${c.nombre} (${c.bolsas} ${c.bolsas === 1 ? "bolsa" : "bolsas"})`).join(" + ")} · coste Correos ${Number(pedido.envio.costeCorreosSinIva).toLocaleString("es-ES", { minimumFractionDigits: 2 })} € sin IVA · cobrado ${pedido.envio.gratuito ? "gratis" : Number(pedido.envio.total).toLocaleString("es-ES", { minimumFractionDigits: 2 }) + " €"}</p>` : ""}
 
             ${c.nombre ? `
               <div class="pedido-items">
@@ -2485,12 +2482,36 @@
 
         const config = await response.json();
         document.getElementById("envio-umbral").value = config.umbralGratis;
-        document.getElementById("envio-tarifa").value = config.tarifaBase;
-        document.getElementById("envio-tarifa-baleares").value = config.tarifaBaleares;
+        cargarTablaEnvio();
 
       } catch (error) {
         feedback.className = "error-msg";
         feedback.textContent = error.message || "No se pudo cargar la configuración de envío.";
+      }
+    }
+
+    // Tabla de precios por zona y caja (sale de config-envios.js, solo lectura)
+    async function cargarTablaEnvio() {
+      const caja = document.getElementById("envio-tabla");
+      try {
+        const r = await fetch("/api/envio/tabla", { headers: { "x-admin-token": getToken() } });
+        if (!r.ok) throw new Error();
+        const t = await r.json();
+        const eur = v => Number(v).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+        caja.innerHTML = `
+          <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead><tr>
+              <th style="text-align:left;padding:4px">Zona</th>
+              ${t.cajas.map(c => `<th style="text-align:right;padding:4px">${c.nombre} (${c.medidas}) · tramo hasta ${c.hastaKg} kg</th>`).join("")}
+            </tr></thead>
+            <tbody>${t.zonas.map(z => `<tr>
+              <td style="padding:4px">${z.zona} · ${z.nombre}${z.ventaActiva ? "" : " <em>(cerrada)</em>"}</td>
+              ${z.precios.map(p => `<td style="text-align:right;padding:4px">${eur(p.coste)} → <strong>${eur(p.cliente)}</strong></td>`).join("")}
+            </tr>`).join("")}</tbody>
+          </table>
+          <p class="subtitle" style="margin:8px 0 0">Plazo: ${t.plazo}. Precio al cliente = coste × ${String(t.factor).replace(".", ",")}, redondeado hacia arriba a 0,10 €.</p>`;
+      } catch (e) {
+        caja.textContent = "No se pudo cargar la tabla de precios.";
       }
     }
 
@@ -2499,8 +2520,6 @@
       const btn = document.getElementById("save-envio-btn");
 
       const umbralGratis = Number(document.getElementById("envio-umbral").value);
-      const tarifaBase = Number(document.getElementById("envio-tarifa").value);
-      const tarifaBaleares = Number(document.getElementById("envio-tarifa-baleares").value);
 
       btn.disabled = true;
       feedback.className = "";
@@ -2513,7 +2532,7 @@
             "Content-Type": "application/json",
             "x-admin-token": getToken()
           },
-          body: JSON.stringify({ umbralGratis, tarifaBase, tarifaBaleares })
+          body: JSON.stringify({ umbralGratis })
         });
 
         if (response.status === 401) {

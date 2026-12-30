@@ -385,7 +385,7 @@ html body footer .footer-legal a:hover{color:#fff !important}
   <main class="legal-page">
     <section class="legal-card">
 
-      <p><em>Última actualización: 14 de diciembre de 2026.</em></p>
+      <p><em>Última actualización: 30 de diciembre de 2026.</em></p>
 
       <h2>1. Quiénes somos</h2>
 
@@ -463,16 +463,16 @@ html body footer .footer-legal a:hover{color:#fff !important}
       <h2>5. Envíos</h2>
 
       <p>
-        Enviamos a la <strong>Península y Baleares</strong>. Por ahora no enviamos a Canarias, Ceuta ni Melilla.
+        Enviamos a la <strong>Península, Baleares y Portugal peninsular</strong>. Por ahora no enviamos a Canarias, Ceuta, Melilla, Azores ni Madeira.
       </p>
 
       <p id="cv-gastos">
-        Los gastos de envío se calculan en el carrito según tu código postal, y el envío es gratis a partir de un importe mínimo de compra.
+        Los gastos de envío se calculan en el carrito según tu código postal y el número de bolsas, y el envío es gratis a partir de un importe mínimo de compra.
       </p>
 
       <p>
         Preparamos tu pedido en un plazo de <strong>1 a 3 días laborables</strong> desde que se confirma el pago y lo entregamos
-        por agencia de transporte, normalmente en <strong>24–72 horas laborables</strong>. Cuando sale, te enviamos un email
+        con Correos, normalmente en <strong>48–72 horas laborables</strong>. Cuando sale, te enviamos un email
         con el número de seguimiento. En cualquier caso, el plazo máximo de entrega es de 30 días naturales.
         Si no podemos cumplirlo, te avisaremos y podrás cancelar el pedido con el reembolso completo.
       </p>
@@ -555,12 +555,12 @@ html body footer .footer-legal a:hover{color:#fff !important}
         if (!r.ok) return;
         const c = await r.json();
         const eur = v => Number(v).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
-        const conIva = v => Math.round(Number(v) * 110) / 100;   // el envío lleva el 10 % de IVA, como el café
-        if (!(Number(c.umbralGratis) >= 0)) return;
+        if (!(Number(c.umbralGratis) >= 0) || !c.desde) return;
         document.getElementById("cv-gastos").innerHTML =
-          `<strong>Envío gratis</strong> en pedidos desde <strong>${eur(c.umbralGratis)}</strong>. Por debajo de ese importe, el envío cuesta ` +
-          `<strong>${eur(conIva(c.tarifaBase))}</strong> a la Península y <strong>${eur(conIva(c.tarifaBaleares))}</strong> a Baleares (IVA incluido). ` +
-          `Lo verás calculado en el carrito antes de pagar.`;
+          `<strong>Envío gratis</strong> en pedidos desde <strong>${eur(c.umbralGratis)}</strong>. Por debajo de ese importe, el envío se calcula ` +
+          `según el código postal y el número de bolsas: desde <strong>${eur(c.desde.peninsula)}</strong> a la Península y ` +
+          `desde <strong>${eur(c.desde.baleares)}</strong> a Baleares (IVA incluido). También enviamos a Portugal peninsular. ` +
+          `Plazo de entrega: ${c.plazo || "48-72 h"}. Lo verás calculado en el carrito antes de pagar.`;
       } catch (e) { /* sin conexión: se queda el texto general */ }
     })();
   </script>
